@@ -1,0 +1,20 @@
+# environments
+.venv/
+.env
+__pycache__/
+*.pyc
+
+# runtime data: database, uploaded documents, page images, downloaded datasets (1.6 GB)
+data/
+models/
+eval/results/
+dump.rdb
+*.db
+
+# tooling
+.pytest_cache/
+.ruff_cache/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

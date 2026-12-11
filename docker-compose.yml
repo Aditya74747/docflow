@@ -1,0 +1,64 @@
+# docker compose up -d                       -> api + 2 workers + postgres + redis (ocr provider unless .env says otherwise)
+# docker compose --profile ollama up -d      -> + local Ollama (GPU)
+# docker compose --profile vllm up -d        -> + vLLM server (GPU)
+# docker compose --profile email up -d       -> + IMAP poller
+x-app: &app
+  build: .
+  env_file: [.env]
+  environment:
+    DOCFLOW_DATABASE_URL: postgresql+psycopg://docflow:docflow@postgres:5432/docflow
+    DOCFLOW_REDIS_URL: redis://redis:6379/0
+    DOCFLOW_DATA_DIR: /data
+  volumes: [docflow-data:/data]
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_started }
+  restart: unless-stopped
+
+services:
+  api:
+    <<: *app
+    ports: ["8000:8000"]
+
+  worker:
+    <<: *app
+    command: ["docflow", "worker"]
+    deploy: { replicas: 2 }   # scale with: docker compose up -d --scale worker=N
+
+  email:
+    <<: *app
+    command: ["docflow-email"]
+    profiles: [email]
+
+  postgres:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: docflow, POSTGRES_PASSWORD: docflow, POSTGRES_DB: docflow }
+    volumes: [pg-data:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U docflow"], interval: 5s, retries: 10 }
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles: [ollama]
+    volumes: [ollama:/root/.ollama]
+    ports: ["11434:11434"]
+    deploy:
+      resources: { reservations: { devices: [{ driver: nvidia, count: all, capabilities: [gpu] }] } }
+    restart: unless-stopped
+
+  vllm:
+    image: vllm/vllm-openai:latest
+    profiles: [vllm]
+    command: ["--model", "Qwen/Qwen3-VL-8B-Instruct", "--max-model-len", "16384", "--limit-mm-per-prompt", '{"image": 4}', "--gpu-memory-utilization", "0.90"]
+    volumes: [hf-cache:/root/.cache/huggingface]
+    ports: ["8001:8000"]
+    ipc: host
+    deploy:
+      resources: { reservations: { devices: [{ driver: nvidia, count: all, capabilities: [gpu] }] } }
+    restart: unless-stopped
+
+volumes: { docflow-data: {}, pg-data: {}, ollama: {}, hf-cache: {} }

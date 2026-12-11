@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Docflow</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%232a78d6'/><path d='M9 8h9l5 5v11H9z' fill='white'/></svg>">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="#/inbox"><span class="logo">D</span> Docflow</a>
+  <nav>
+    <a href="#/inbox" data-nav="inbox">Inbox</a>
+    <a href="#/review" data-nav="review">Review <span id="review-count" class="count" hidden></span></a>
+    <a href="#/payments" data-nav="payments">Payments</a>
+    <a href="#/dashboard" data-nav="dashboard">Dashboard</a>
+    <a href="#/pos" data-nav="pos">Master data</a>
+    <a href="#/audit" data-nav="audit">Audit log</a>
+    <a href="#/settings" data-nav="settings">Integrations</a>
+  </nav>
+  <div class="top-meta" id="top-meta"></div>
+</header>
+<main id="app"></main>
+<div id="toast" class="toast" hidden></div>
+<script src="/app.js"></script>
+</body>
+</html>

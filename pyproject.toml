@@ -1,0 +1,64 @@
+[project]
+name = "docflow"
+version = "0.2.0"
+description = "VLM document extraction pipeline with validation, confidence routing and human review"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.162.2",
+    "httpx>=0.28.1",
+    "numpy>=2.5.4",
+    "pillow>=13.0.0",
+    "psycopg[binary]>=3.3.8",
+    "pydantic>=2.14.3",
+    "pydantic-settings>=2.16.2",
+    "pypdfium2>=5.15.1",
+    "pytesseract>=0.3.13",
+    "python-dateutil>=4.0.0",
+    "python-multipart>=0.0.33",
+    "rapidfuzz>=3.14.6",
+    "redis>=8.1.0",
+    "reportlab>=5.1.0",
+    "rq>=3.0.0",
+    "sqlalchemy>=2",
+    "uvicorn[standard]>=0.54.0",
+    "zxing-cpp>=2.3",
+]
+
+[project.scripts]
+docflow = "docflow.cli:main"
+docflow-email = "docflow.email_intake:main"
+docflow-train = "docflow.training:main"
+
+[build-system]
+requires = ["uv_build>=0.11.32,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.14",
+]
+eval = [
+    "datasets>=5.1.0",
+]
+train = [
+    "accelerate>=1.15.0",
+    "peft>=0.17",
+    "torch>=2.6",
+    "transformers>=4.57",
+]
+
+[tool.ruff]
+line-length = 140
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E501", "E731", "B008", "B905", "UP007"]
+
+[tool.ruff.lint.per-file-ignores]
+"eval/*" = ["E402"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
