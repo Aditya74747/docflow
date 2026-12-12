@@ -9,6 +9,8 @@ OCR here is *not* the extractor. It does three cheap jobs:
 from __future__ import annotations
 
 import datetime as dt
+import logging
+import os
 import re
 import shutil
 from functools import lru_cache
@@ -17,15 +19,50 @@ from dateutil import parser as dparser
 from PIL import Image
 from rapidfuzz import fuzz
 
+log = logging.getLogger("docflow.ocr")
+
 try:
     import pytesseract
 except ImportError:  # pragma: no cover
     pytesseract = None
 
 
+# Where installers put Tesseract when it is not on PATH (a terminal opened before the
+# install does not see PATH changes; the Windows installer may not touch PATH at all).
+_TESSERACT_PATHS = [
+    r"C:\Program Files\Tesseract-OCR\tesseract.exe",
+    r"C:\Program Files (x86)\Tesseract-OCR\tesseract.exe",
+    os.path.expandvars(r"%LOCALAPPDATA%\Programs\Tesseract-OCR\tesseract.exe"),
+    "/opt/homebrew/bin/tesseract",
+    "/usr/local/bin/tesseract",
+]
+
+
 @lru_cache
 def ocr_available() -> bool:
-    return pytesseract is not None and shutil.which("tesseract") is not None
+    if pytesseract is None:
+        return False
+    cmd = os.environ.get("DOCFLOW_TESSERACT_CMD") or shutil.which("tesseract")
+    cmd = cmd or next((p for p in _TESSERACT_PATHS if os.path.isfile(p)), None)
+    if not cmd:
+        return False
+    pytesseract.pytesseract.tesseract_cmd = cmd
+    return True
+
+
+@lru_cache
+def ocr_lang(wanted: str = "eng+deu") -> str:
+    """The wanted languages that are actually installed (a default Windows install only has
+    English; add German with the installer's language option or a deu.traineddata file)."""
+    try:
+        have = set(pytesseract.get_languages(config=""))
+    except Exception:  # noqa: BLE001
+        return "eng"
+    langs = [lang for lang in wanted.split("+") if lang in have]
+    missing = [lang for lang in wanted.split("+") if lang not in have]
+    if missing:
+        log.warning("Tesseract language data missing: %s (German umlauts read worse without deu)", ", ".join(missing))
+    return "+".join(langs) or "eng"
 
 
 def ocr_words(img: Image.Image, lang: str = "eng+deu") -> list[dict]:
@@ -33,10 +70,14 @@ def ocr_words(img: Image.Image, lang: str = "eng+deu") -> list[dict]:
     if not ocr_available():
         return []
     w, h = img.size
-    try:
-        d = pytesseract.image_to_data(img, lang=lang, output_type=pytesseract.Output.DICT, config="--psm 3")
-    except pytesseract.TesseractError:
-        d = pytesseract.image_to_data(img, lang="eng", output_type=pytesseract.Output.DICT, config="--psm 3")
+    for attempt in (1, 2):  # a crashed or killed tesseract process costs one page, never the document
+        try:
+            d = pytesseract.image_to_data(img, lang=ocr_lang(lang), output_type=pytesseract.Output.DICT, config="--psm 3")
+            break
+        except (pytesseract.TesseractError, RuntimeError, OSError) as e:
+            log.warning("tesseract failed (attempt %d): %s", attempt, e)
+    else:
+        return []
     out = []
     for i, text in enumerate(d["text"]):
         t = (text or "").strip()
@@ -52,6 +93,57 @@ def ocr_words(img: Image.Image, lang: str = "eng+deu") -> list[dict]:
             }
         )
     return out
+
+
+def read_score(words: list[dict]) -> float:
+    """How well a page was read: confidence mass of real words (single characters are
+    mostly specks and stain edges that OCR mistakes for letters)."""
+    return sum(w["c"] for w in words if w["c"] >= 0.5 and len(w["t"]) > 1)
+
+
+def reads_well(words: list[dict]) -> bool:
+    real = [w for w in words if len(w["t"]) > 1]
+    return len(real) >= 15 and sum(w["c"] for w in real) / len(real) >= 0.80
+
+
+def _merge_missing(base: list[dict], extra: list[dict], tag: str) -> list[dict]:
+    """Add the words of a second reading that the first one missed entirely (no box of the
+    first reading covers their centre). Line keys are tagged so lines never interleave."""
+    def covered(w):
+        cx, cy = (w["b"][0] + w["b"][2]) / 2, (w["b"][1] + w["b"][3]) / 2
+        return any(b["b"][0] <= cx <= b["b"][2] and b["b"][1] <= cy <= b["b"][3] for b in base)
+
+    added = [{**w, "l": f"{tag}:{w['l']}"} for w in extra if w["c"] >= 0.5 and not covered(w)]
+    return base + added
+
+
+def ocr_words_robust(img: Image.Image, enhance: bool = True) -> tuple[list[dict], str]:
+    """OCR that copes with damaged pages. Reads the page as is; if that reads poorly
+    (stains, fading, fold shadows, specks, blur), retries on cleaned-up copies and keeps
+    whichever reading is best. Even when the page as a whole reads well, a damaged page
+    is read a second time from the cleaned copy and any words the first pass dropped (a
+    faded footer, a line under a stain) are merged in. Returns the words and which
+    version they came from. Boxes are normalised, so they line up with the original page."""
+    words = ocr_words(img)
+    if not enhance or not ocr_available():
+        return words, "original"
+    from .enhance import assess, clean, variants
+
+    if reads_well(words):
+        if not assess(img)["issues"]:
+            return words, "original"
+        merged = _merge_missing(words, ocr_words(clean(img)), "cleaned")
+        return merged, ("original+cleaned" if len(merged) > len(words) else "original")
+
+    best, best_name, best_score = words, "original", read_score(words)
+    for name, v in variants(img):
+        w = ocr_words(v)
+        sc = read_score(w)
+        if sc > best_score * 1.05:
+            best, best_name, best_score = w, name, sc
+        if reads_well(best):
+            break
+    return best, best_name
 
 
 def pdf_text_words(data: bytes, max_pages: int) -> list[list[dict]]:
@@ -89,15 +181,19 @@ def _pdf_text_words(pdf, max_pages: int) -> list[list[dict]]:
 def _textpage_words(tp, W: float, H: float, pi: int) -> list[dict]:
     """Group characters into words: split on whitespace, line breaks and wide gaps."""
     words: list[dict] = []
-    cur: list[tuple] = []  # (char, left, bottom, right, top) in PDF points
+    from .guard import char_suspect
+
+    cur: list[tuple] = []  # (char, left, bottom, right, top, suspect) in PDF points
     line = 0
 
     def flush():
         if cur:
             x0, y0 = min(c[1] for c in cur), min(c[2] for c in cur)
             x1, y1 = max(c[3] for c in cur), max(c[4] for c in cur)
-            words.append({"t": "".join(c[0] for c in cur), "c": 1.0,
-                          "b": [x0 / W, 1 - y1 / H, x1 / W, 1 - y0 / H], "l": f"pdf{pi}.{line}"})
+            w = {"t": "".join(c[0] for c in cur), "c": 1.0, "b": [x0 / W, 1 - y1 / H, x1 / W, 1 - y0 / H], "l": f"pdf{pi}.{line}"}
+            if sum(c[5] for c in cur) * 2 > len(cur):  # invisible/white/tiny: checked against the render later
+                w["suspect"] = True
+            words.append(w)
             cur.clear()
 
     for i in range(tp.count_chars()):
@@ -114,7 +210,7 @@ def _textpage_words(tp, W: float, H: float, pi: int) -> list[dict]:
             continue
         if cur and left - cur[-1][3] > 0.5 * (top - bottom):  # wide gap on one line = new word (table columns)
             flush()
-        cur.append((ch, left, bottom, right, top))
+        cur.append((ch, left, bottom, right, top, char_suspect(tp, i)))
     flush()
     return words
 

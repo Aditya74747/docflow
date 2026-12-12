@@ -43,6 +43,8 @@ class Document(Base):
     routing_reason: Mapped[str | None] = mapped_column(Text)
     ocr_text: Mapped[str | None] = mapped_column(Text)
     payment_qr: Mapped[dict | None] = mapped_column(JSON)  # decoded Swiss QR-bill / EPC GiroCode, if any
+    hidden_text: Mapped[str | None] = mapped_column(Text)  # PDF text the page does not show (guard.py)
+    einvoice: Mapped[dict | None] = mapped_column(JSON)  # structured e-invoice found: {"format", "source"}
     error: Mapped[str | None] = mapped_column(Text)
 
     model_used: Mapped[str | None] = mapped_column(String(200))

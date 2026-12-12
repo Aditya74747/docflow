@@ -18,7 +18,7 @@ from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import selectinload
 
-from . import db, payplan
+from . import db, einvoice, payplan, rules
 from .config import get_settings
 from .export import export_document, flat_rows, payload
 from .pipeline import DBLookup, flatten
@@ -35,7 +35,7 @@ async def lifespan(_app):
     yield
 
 
-app = FastAPI(title="Docflow", version="0.2.0", description="VLM document extraction with validation and human review",
+app = FastAPI(title="Docflow", version="0.3.0", description="VLM document extraction with validation and human review",
               lifespan=lifespan)
 STATIC = Path(__file__).parent / "static"
 OPEN_PATHS = {"/api/health"}
@@ -60,9 +60,23 @@ def _event(e: db.Event) -> dict:
             "actor": e.actor, "action": e.action, "detail": e.detail}
 
 
+def _attention(d: db.Document) -> list[dict]:
+    if d.status not in ("needs_review",) and not (d.status == "failed"):
+        return []
+    if d.status == "failed":
+        return [{"code": "failed", "severity": "check", "title": {"en": "Processing failed", "de": "Verarbeitung fehlgeschlagen"},
+                 "action": {"en": "Re-run the document. If it fails again, check the file.",
+                            "de": "Dokument erneut verarbeiten. Schlägt es wieder fehl, die Datei prüfen."},
+                 "detail": (d.error or "").splitlines()[0] if d.error else "", "fields": []}]
+    return rules.explain(d.validation or [], d.routing_reason)
+
+
 def _summary(d: db.Document) -> dict:
     data = d.final or d.extracted or {}
+    att = _attention(d)
     return {
+        "why": ({"title": att[0]["title"], "severity": att[0]["severity"], "more": len(att) - 1} if att else None),
+        "einvoice": d.einvoice,
         "id": d.id, "filename": d.filename, "status": d.status, "doc_type": d.doc_type, "source": d.source,
         "vendor": data.get("vendor_name"), "total": data.get("total"), "currency": data.get("currency"),
         "number": data.get("invoice_number") or data.get("po_number") or data.get("delivery_note_number"),
@@ -120,6 +134,8 @@ def get_doc(doc_id: int):
             "reviewer": d.reviewer, "corrections": [{"field": c.field_path, "from": c.predicted, "to": c.corrected} for c in d.corrections],
             "next_review_id": nxt[0] if nxt else None,
             "payment_qr": d.payment_qr,
+            "attention": _attention(d),
+            "hidden_text": d.hidden_text,
             "events": [_event(e) for e in s.query(db.Event).filter(db.Event.document_id == doc_id).order_by(db.Event.id)],
         }
 
@@ -131,6 +147,28 @@ def page_image(doc_id: int, n: int):
         if not d or n >= len(d.page_images or []):
             raise HTTPException(404)
         return FileResponse(get_settings().data_dir / "pages" / d.page_images[n], media_type="image/png")
+
+
+@app.get("/api/documents/{doc_id}/xrechnung.xml")
+def xrechnung(doc_id: int):
+    """The approved invoice as XRechnung 3.0 (UBL), for ERPs that import e-invoices."""
+    with db.session() as s:
+        d = s.get(db.Document, doc_id)
+        if not d:
+            raise HTTPException(404)
+        if d.doc_type != "invoice" or not (d.final or d.extracted):
+            raise HTTPException(400, "only invoices can be exported as XRechnung")
+        if d.status not in ("approved", "auto_approved"):
+            raise HTTPException(409, "approve the invoice first")
+        xml = einvoice.to_xrechnung(d.final or d.extracted)
+        name = re.sub(r"[^A-Za-z0-9._-]+", "_", f"xrechnung_{(d.final or d.extracted).get('invoice_number') or d.id}") + ".xml"
+    return PlainTextResponse(xml, media_type="application/xml", headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@app.get("/api/rules")
+def rulebook():
+    """Every check in plain language (English and German), with what to do next."""
+    return rules.catalogue()
 
 
 @app.get("/api/documents/{doc_id}/original")
@@ -156,7 +194,8 @@ def revalidate(doc_id: int, body: ValidateBody):
     with db.session() as s:
         d = s.get(db.Document, doc_id)
         qr = d.payment_qr if d else None
-        return {"validation": validate(body.doc_type, data, DBLookup(s, doc_id), get_settings().amount_tolerance, qr=qr)}
+        return {"validation": validate(body.doc_type, data, DBLookup(s, doc_id), get_settings().amount_tolerance, qr=qr,
+                                       page_text=d.ocr_text if d else None, hidden_text=d.hidden_text if d else None)}
 
 
 class ReviewBody(BaseModel):
@@ -200,7 +239,8 @@ def review(doc_id: int, body: ReviewBody):
                 s.add(db.Correction(document_id=d.id, doc_type=body.doc_type, field_path=path, predicted=_s(a),
                                     corrected=_s(b), model_confidence=conf.get(path), model_used=d.model_used))
         d.doc_type, d.final, d.status = body.doc_type, final, "approved"
-        d.validation = validate(body.doc_type, final, DBLookup(s, doc_id), get_settings().amount_tolerance, qr=d.payment_qr)
+        d.validation = validate(body.doc_type, final, DBLookup(s, doc_id), get_settings().amount_tolerance, qr=d.payment_qr,
+                                page_text=d.ocr_text, hidden_text=d.hidden_text)
         d.reviewer, d.reviewed_at, d.review_seconds = body.reviewer, db.utcnow(), body.seconds
         failing = [c["id"] for c in d.validation if not c["passed"] and c["severity"] == "error"]
         db.log_event(s, doc_id, "approved",
@@ -474,7 +514,7 @@ def metrics(days: int = Query(30, ge=1, le=365)):
     for d in processed:
         for c in d.validation or []:
             if not c["passed"] and c["severity"] == "error":
-                checks[c["id"].split(":")[0]] += 1
+                checks[rules.rule_code(c["id"])] += 1
     review_minutes = sum(rev) / 60 if rev else 0
     # hours saved vs fully manual keying: assume a baseline minutes/doc (configurable in UI)
     return {
@@ -494,6 +534,7 @@ def metrics(days: int = Query(30, ge=1, le=365)):
         "by_type": dict(Counter(d.doc_type for d in processed)),
         "by_tier": [{"tier": t, "calls": n, "cost": float(c or 0)} for t, n, c in by_tier],
         "failed_checks": checks.most_common(10),
+        "failed_check_titles": {k: rules.RULES.get(k, rules.RULES["other"])[1:3] for k in checks},
         "series": series,
     }
 

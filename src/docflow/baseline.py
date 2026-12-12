@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 
 from .ocr import date_candidates, parse_amount
+from .validation import iban_ok
 
 AMOUNT_RE = r"[-]?\d{1,3}(?:[.,' ]\d{3})*[.,]\d{2}|\d+[.,]\d{2}"
 DATE_RES = [
@@ -19,6 +20,12 @@ DATE_RES = [
 DATE_RE = "(" + "|".join(DATE_RES) + ")"
 IBAN_RE = r"\b([A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,7}(?:\s?[A-Z0-9]{1,4})?)\b"
 VATID_RE = r"\b((?:DE|AT|ATU|FR|NL|BE|IT|ES|GB|PL|CHE)[- ]?[0-9A-Z]{8,12}(?:\s?(?:MWST|TVA))?)\b"
+# Tax-amount labels. Word boundaries matter: a bare "ust" also matches inside "Industrial"
+# or "August". German invoices usually spell it out ("Umsatzsteuer", "Mehrwertsteuer").
+TAX_KEYS = r"\b(vat|tax(es)?|mwst|ust|gst|tva|iva|btw|steuer)\b|umsatzsteuer|mehrwertsteuer"
+# ...but not VAT IDs, column headers ("VAT %"), or totals that merely mention tax ("Total incl. VAT").
+TAX_EXCLUDE = (r"vat\s*id|tax\s*id|ust-?id|vat\s*(no|reg)|steuer-?(nr|nummer)|\b(incl|inkl|excl|exkl|zzgl)\b"
+               r"|gesamt|grand total|total due|amount due|sub\s*total|zwischen|netto")
 CUR = {"€": "EUR", "EUR": "EUR", "$": "USD", "USD": "USD", "£": "GBP", "GBP": "GBP", "CHF": "CHF", "RM": "MYR", "MYR": "MYR"}
 
 
@@ -63,17 +70,47 @@ def _amount_near(lines, keys, exclude=None):
     return None
 
 
+def _iban(text: str, lines: list[str], vat_id: str | None) -> str | None:
+    """Pick the IBAN among all IBAN-shaped tokens. VAT IDs such as NL123456789B01 have the
+    same shape, so prefer a token on an "IBAN" line, then one whose mod-97 checksum holds.
+    A labelled token with a bad checksum is still returned (an OCR misread): validation then
+    flags it and the document goes to review, instead of the field silently going missing."""
+    vat = re.sub(r"[\s-]", "", vat_id or "").upper()
+    labelled, other = [], []
+    for ln in lines:
+        label = re.search(r"\b[I1lT|]BAN\b\s*:?", ln, re.I)  # OCR reads IBAN as TBAN, 1BAN, lBAN
+        found = False
+        for m in re.finditer(IBAN_RE, ln):
+            c = re.sub(r"\s", "", m.group(1))
+            if vat and (c == vat or vat.endswith(c) or c.endswith(vat)):
+                continue
+            (labelled if label else other).append(c)
+            found = True
+        if label and not found:
+            # misread beyond the regex (e.g. "NL5S1 ABNA ..."): keep the raw token, so the
+            # checksum fails and the document goes to review instead of losing the IBAN
+            raw = re.sub(r"[^0-9A-Z]", "", ln[label.end():].upper())
+            if len(raw) >= 15:
+                labelled.append(raw[:34])
+    for group in (labelled, other):
+        for c in group:
+            if iban_ok(c)[0]:
+                return c
+    return labelled[0] if labelled else None
+
+
 def extract_invoice(text: str) -> dict:
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
     vendor = next((ln for ln in lines[:6] if re.search(r"[A-Za-z]{3}", ln)
-                   and not re.search(r"invoice|rechnung|receipt|date|datum|fällig|bill to|:", ln, re.I)), None)
+                   and not re.search(r"invoice|rechnung|receipt|date|datum|f[aä]e?llig|bill to|:", ln, re.I)), None)
     inv_no = _find_after(lines, r"(invoice|rechnungs?|bill)\s*-?\s*(no|nr|number|nummer|#)\.?", r"\b([A-Z0-9\-/]*\d[A-Z0-9\-/]*)", prefer_last=False)
-    iban = re.search(IBAN_RE, text)
     vat = re.search(VATID_RE, text)
+    vat_id = re.sub(r"[\s-]", "", vat.group(1)) if vat else None
+    iban = _iban(text, lines, vat_id)
     po = _find_after(lines, r"\b(P\.?O\.?|purchase order|bestell(nummer|nr))\s*(no|nr|number|#)?\.?\s*:?", r"\b([A-Z]{0,4}[-/]?\d[A-Z0-9\-/]{3,})", prefer_last=False)
     total = _amount_near(lines, r"(grand total|amount due|total due|gesamtbetrag|total|brutto|summe)", r"sub|netto|zwischen")
     sub = _amount_near(lines, r"(sub\s*total|net amount|netto|zwischensumme|total net)")
-    tax = _amount_near(lines, r"(vat|tax|mwst|ust|gst)", r"(vat id|tax id|ust-?id|vat no|vat reg)")
+    tax = _amount_near(lines, TAX_KEYS, TAX_EXCLUDE)
     cur = None
     for k, v in CUR.items():
         if k in text:
@@ -103,13 +140,13 @@ def extract_invoice(text: str) -> dict:
     return {
         "vendor_name": vendor,
         "vendor_address": None,
-        "vendor_vat_id": re.sub(r"[\s-]", "", vat.group(1)) if vat else None,
-        "vendor_iban": re.sub(r"\s", "", iban.group(1)) if iban else None,
+        "vendor_vat_id": vat_id,
+        "vendor_iban": iban,
         "customer_name": None,
         "invoice_number": inv_no,
         "invoice_date": _date_near(lines, r"(invoice date|date of issue|rechnungsdatum)")
-        or _date_near([ln for ln in lines if not re.search(r"due|fällig", ln, re.I)], r"(datum|date)"),
-        "due_date": _date_near(lines, r"(due|fällig|faellig|payable by)"),
+        or _date_near([ln for ln in lines if not re.search(r"due|f[aä]e?llig", ln, re.I)], r"(datum|date)"),
+        "due_date": _date_near(lines, r"(due|f[aä]e?llig|payable by)"),  # OCR often drops the umlaut: "Fallig"
         "po_number": po,
         "currency": cur,
         "line_items": items,
@@ -130,7 +167,7 @@ def extract_receipt(text: str) -> dict:
         "currency": next((v for k, v in CUR.items() if k in text), None),
         "line_items": [],
         "subtotal": _amount_near(lines, r"(sub\s*total|net)"),
-        "tax_amount": _amount_near(lines, r"(gst|vat|tax|sst)", r"(gst id|reg)"),
+        "tax_amount": _amount_near(lines, r"\b(gst|vat|tax|sst)\b", r"(gst id|reg)"),
         "total": _amount_near(lines, r"(total|amount|jumlah|grand)", r"sub|excl|qty"),
     }
 

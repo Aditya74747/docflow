@@ -20,7 +20,7 @@ class DuplicateFile(Exception):
 
 
 def ingest(filename: str, data: bytes, source: str = "upload", enqueue_now: bool = True, allow_duplicate=False) -> int:
-    if Path(filename).suffix.lower() not in SUPPORTED and data[:4] != b"%PDF":
+    if Path(filename).suffix.lower() not in SUPPORTED and data[:4] != b"%PDF":  # .xml: e-invoices
         raise ValueError(f"unsupported file type: {filename}")
     h = sha256(data)
     mime = guess_mime(filename, data)

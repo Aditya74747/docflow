@@ -14,12 +14,13 @@ from sqlalchemy import func
 from . import db
 from .config import ModelTier, get_settings
 from .export import export_document
+from .guard import confirm_hidden
 from .intake import load_pages
 from .llm import LLMResult
-from .ocr import locate, ocr_available, ocr_words, pdf_text_words, words_to_text
+from .ocr import locate, ocr_available, ocr_words_robust, pdf_text_words, words_to_text
 from .payqr import decode_payment_qr
 from .providers import Provider, get_provider
-from .schemas import CRITICAL, CRITICAL_IF_PRESENT
+from .schemas import CRITICAL, CRITICAL_IF_PRESENT, REGISTRY
 from .validation import errors, validate
 
 log = logging.getLogger("docflow.pipeline")
@@ -191,52 +192,131 @@ def _log_spend(s, doc_id, stage, res: LLMResult):
                          latency_ms=res.latency_ms))
 
 
-def page_words(doc: db.Document, pages) -> tuple[list[list[dict]], str]:
-    """Word boxes per page: the PDF text layer where there is one, Tesseract otherwise."""
+def page_words(doc: db.Document, pages, hidden_out: list | None = None) -> tuple[list[list[dict]], str]:
+    """Word boxes per page: the PDF text layer where there is one, Tesseract otherwise
+    (retrying on cleaned-up copies of damaged pages). A page that cannot be read at all
+    yields no words; it never fails the document."""
     pdf = []
+    enhance = get_settings().enhance_pages
     if doc.mime == "application/pdf":
         try:
             pdf = pdf_text_words(Path(doc.stored_path).read_bytes(), len(pages))
         except Exception as e:  # noqa: BLE001  (a broken text layer is not a broken document)
             log.warning("doc %s: PDF text layer unreadable: %s", doc.id, e)
+    elif doc.mime == "application/xml":  # e-invoice: words of the page rendered from the XML
+        try:
+            from .einvoice import read, render_pdf
+
+            pdf = pdf_text_words(render_pdf(*read(Path(doc.stored_path).read_bytes())), len(pages))
+        except Exception as e:  # noqa: BLE001  (a broken text layer is not a broken document)
+            log.warning("doc %s: PDF text layer unreadable: %s", doc.id, e)
     out, sources = [], set()
     for i, p in enumerate(pages):
         if i < len(pdf) and len(pdf[i]) >= 5:
-            out.append(pdf[i])
+            # text the PDF hides from the eye is kept away from the model and from grounding
+            visible, hidden = confirm_hidden(pdf[i], p)
+            if hidden and hidden_out is not None:
+                hidden_out.extend(hidden)
+            out.append(visible)
             sources.add("pdf-text")
         elif ocr_available():
-            out.append(ocr_words(p))
-            sources.add("tesseract")
+            try:
+                words, version = ocr_words_robust(p, enhance)
+            except Exception as e:  # noqa: BLE001
+                log.warning("doc %s: OCR failed on page %d: %s", doc.id, i + 1, e)
+                words, version = [], "original"
+            out.append(words)
+            sources.add("tesseract" if version == "original" else f"tesseract on {version} page")
         else:
             out.append([])
     return out, "+".join(sorted(sources)) or "none"
 
 
-def run_extraction(provider: Provider, s, doc_id, doc_type, type_conf, pages, words_by_page, ocr_text, qr=None):
+def _quality_note(pages) -> str:
+    """Plain-language damage report for the audit log, e.g. "page 1: faded, stains"."""
+    from .enhance import assess
+
+    notes = []
+    for i, p in enumerate(pages):
+        try:
+            issues = assess(p)["issues"]
+        except Exception:  # noqa: BLE001
+            continue
+        if issues:
+            notes.append(f"page {i + 1}: " + ", ".join(issues))
+    return ("page quality " + "; ".join(notes)) if notes else ""
+
+
+def _einvoice(doc: db.Document) -> tuple[str, str, dict] | None:
+    """(format, source, fields) if the document is, or embeds, a structured e-invoice."""
+    from . import einvoice
+
+    data = Path(doc.stored_path).read_bytes()
+    try:
+        if doc.mime == "application/xml":
+            fmt, fields = einvoice.read(data)
+            return fmt, "xml", fields
+        if doc.mime == "application/pdf" and (att := einvoice.from_pdf(data)):
+            fmt, fields = einvoice.read(att[1])
+            return fmt, f"embedded {att[0]}", fields
+    except einvoice.EInvoiceError as e:
+        log.warning("doc %s: e-invoice unreadable, falling back to extraction: %s", doc.id, e)
+    return None
+
+
+def _einvoice_agreement(fields: dict, words_by_page: list[list[dict]]) -> list[dict]:
+    """ZUGFeRD / Factur-X: the embedded XML is what gets booked, the PDF is what a person
+    sees. Both must show the same invoice number, total and IBAN."""
+    from .validation import check
+
+    out = []
+    for f in ("invoice_number", "total", "vendor_iban"):
+        v = fields.get(f)
+        if v in (None, ""):
+            continue
+        score = max((locate(v, w, field_kind(f))[0] for w in words_by_page), default=0.0)
+        if score < 0.75:
+            out.append(check("einvoice_mismatch", [f], False, f"{f} {v} from the XML is not shown on the PDF page"))
+    return out
+
+
+def run_extraction(provider: Provider, s, doc_id, doc_type, type_conf, pages, words_by_page, ocr_text, qr=None,
+                   hidden_text: str = "", ei_result: LLMResult | None = None, extra_checks: list | None = None):
     """Try tiers cheapest-first; stop at the first result that would go straight through.
     Escalation only happens for the hard documents, which is what keeps cost/doc low."""
     lookup = DBLookup(s, doc_id)
     best = None
     tried = 0
+    last_error: Exception | None = None
     tot = {"tin": 0, "tout": 0, "cost": 0.0}
     for idx, tier in enumerate(provider.tiers()):
         if not _tier_allowed(tier, idx, db.month_spend(s)):
             log.info("doc %s: budget guard stopped escalation at tier %d", doc_id, idx)
             break
         tried += 1
-        res = provider.extract(tier, doc_type, pages, ocr_text)
+        try:
+            res = ei_result if ei_result is not None else provider.extract(tier, doc_type, pages, ocr_text)
+        except Exception as e:  # noqa: BLE001
+            # A garbled page can make a model return broken JSON or time out. That is a
+            # reason to try the next tier, not to fail the document.
+            log.warning("doc %s: tier %d extraction failed: %s", doc_id, idx, e)
+            last_error = e
+            continue
         _log_spend(s, doc_id, "extract", res)
         tot["tin"] += res.tokens_in
         tot["tout"] += res.tokens_out
         tot["cost"] += res.cost_usd
-        checks = validate(doc_type, res.data, lookup, get_settings().amount_tolerance, qr=qr)
+        checks = validate(doc_type, res.data, lookup, get_settings().amount_tolerance, qr=qr, page_text=ocr_text,
+                          hidden_text=hidden_text) + (extra_checks or [])
         conf, boxes = score_fields(res.data, res.field_conf, provider.prior_confidence(), words_by_page, checks, ocr_text)
         status, reasons = route(doc_type, type_conf, checks, conf, grounded=any(words_by_page))
         cand = (len(errors(checks)), len(reasons), res, checks, conf, boxes, status, reasons)
         if best is None or cand[:2] < best[:2]:
             best = cand
-        if status == "auto_approved":
+        if status == "auto_approved" or ei_result is not None:  # an e-invoice reads the same every time
             break
+    if best is None:
+        raise last_error or RuntimeError("no extraction tier was allowed to run (budget guard)")
     _, _, res, checks, conf, boxes, status, reasons = best
     return res, checks, conf, boxes, status, reasons, tried, tot
 
@@ -252,21 +332,37 @@ def process_document(doc_id: int) -> str:
         s.flush()
         try:
             pages = load_pages(doc.page_images)
-            words_by_page, text_source = page_words(doc, pages)
+            hidden: list[dict] = []
+            words_by_page, text_source = page_words(doc, pages, hidden)
+            hidden_text = " ".join(w["t"] for w in hidden)
+            doc.hidden_text = hidden_text or None
             ocr_text = "\n\n".join(words_to_text(w) for w in words_by_page)
-            qr = decode_payment_qr(pages)
+            qr = decode_payment_qr(pages, enhance=get_settings().enhance_pages)
+            quality = _quality_note(pages)
             doc.payment_qr = qr
             doc.ocr_text = ocr_text
             words_path = get_settings().data_dir / "pages" / f"{doc_id}_words.json"
             words_path.write_text(json.dumps(words_by_page), encoding="utf-8")
 
-            doc_type, type_conf, cres = provider.classify(pages, ocr_text)
+            ei = _einvoice(doc)
+            ei_result, extra = None, []
+            if ei:  # structured e-invoice: read the XML, no model call
+                fmt, source, fields = ei
+                doc.einvoice = {"format": fmt, "source": source}
+                data = REGISTRY["invoice"].model_validate(fields).model_dump()
+                ei_result = LLMResult(data=data, raw="", field_conf={k: 1.0 for k in flatten(data)},
+                                      model=f"e-invoice ({fmt})", tier="e-invoice")
+                if doc.mime == "application/pdf":
+                    extra = _einvoice_agreement(data, words_by_page)
+                doc_type, type_conf, cres = "invoice", 1.0, None
+            else:
+                doc_type, type_conf, cres = provider.classify(pages, ocr_text)
             if cres is not None:
                 _log_spend(s, doc_id, "classify", cres)
             doc.doc_type, doc.doc_type_confidence = doc_type, round(type_conf, 3)
 
             res, checks, conf, boxes, status, reasons, tried, tot = run_extraction(
-                provider, s, doc_id, doc_type, type_conf, pages, words_by_page, ocr_text, qr)
+                provider, s, doc_id, doc_type, type_conf, pages, words_by_page, ocr_text, qr, hidden_text, ei_result, extra)
 
             doc.extracted = res.data
             doc.field_confidence = conf
@@ -283,7 +379,9 @@ def process_document(doc_id: int) -> str:
                 doc.final = res.data
             db.log_event(s, doc_id, "processed",
                          f"{doc_type} -> {status} via {res.model} ({tried} tier(s), text: {text_source}"
-                         + (f", payment QR: {qr['format']}" if qr else "") + f"): {doc.routing_reason}")
+                         + (f", payment QR: {qr['format']}" if qr else "")
+                         + (f", e-invoice: {ei[0]} ({ei[1]})" if ei else "") + (f", {quality}" if quality else "")
+                         + f"): {doc.routing_reason}")
         except Exception as e:  # noqa: BLE001
             log.exception("doc %s failed", doc_id)
             doc.status = "failed"

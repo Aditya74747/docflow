@@ -113,3 +113,23 @@ def test_future_due_date_is_normal_but_future_issue_date_is_not():
     assert not res["date:invoice_date"]
     res = {c["id"]: c["passed"] for c in validate("invoice", {**d, "due_date": "2031-01-01"}, today=today)}
     assert not res["date:due_date"]
+
+
+def test_iban_on_page_but_not_extracted_goes_to_review():
+    base = {"vendor_name": "Nordwind Logistik AG", "invoice_number": "1", "invoice_date": "2025-01-01",
+            "currency": "EUR", "total": 10.0}
+    failed = lambda r: {c["id"] for c in r if not c["passed"]}  # noqa: E731
+    # OCR misread the label ("TBAN") and the extractor returned no IBAN at all
+    assert "iban_not_extracted" in failed(validate("invoice", base, page_text="TBAN: DE44 3704 0044 7449 3821 12"))
+    assert "iban_not_extracted" in failed(validate("invoice", base, qr={"iban": "DE89370400440532013000"}))
+    assert "iban_not_extracted" not in failed(validate("invoice", base, page_text="Thank you for your order"))
+    assert "iban_not_extracted" not in failed(validate("invoice", base))  # no page text known: nothing to compare
+
+
+def test_payment_term_over_a_year_means_a_misread_date():
+    base = {"vendor_name": "Müller Bürotechnik GmbH", "invoice_number": "2025/7", "currency": "EUR", "total": 10.0}
+    # real eval failure: invoice year 2025 read as 2020, due date read correctly
+    bad = validate("invoice", {**base, "invoice_date": "2020-09-28", "due_date": "2025-11-12"}, today=dt.date(2026, 1, 1))
+    assert "payment_term" in {c["id"] for c in bad if not c["passed"]}
+    ok = validate("invoice", {**base, "invoice_date": "2025-09-28", "due_date": "2025-11-12"}, today=dt.date(2026, 1, 1))
+    assert "payment_term" in {c["id"] for c in ok if c["passed"]}

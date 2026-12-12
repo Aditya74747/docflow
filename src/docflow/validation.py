@@ -60,6 +60,8 @@ class Ctx:
     lookup: POLookup
     today: dt.date
     qr: dict | None = None  # decoded payment QR (payqr.py), an independent reading of IBAN/amount
+    page_text: str | None = None  # PDF text layer / OCR of the page, when known
+    hidden_text: str | None = None  # PDF text-layer words that are not visible on the page
 
 
 def check(id_, fields, ok, msg, severity="error"):
@@ -172,6 +174,24 @@ def _payment(d):
         out.append(check("qr_iban", ["vendor_iban", "payment_reference"], False,
                          "QR reference used with an IBAN that is not a QR-IBAN"))
     return out
+
+
+# "IBAN" as OCR tends to misread it (TBAN, 1BAN, lBAN) followed by something IBAN-like
+IBAN_ON_PAGE = re.compile(r"\b[I1lT|]BAN\b\s*:?\s*[A-Z]{2}[0-9A-Z]{2}[\s0-9A-Z]{8,}", re.I)
+
+
+def _iban_missed(ctx: Ctx):
+    """The page shows an IBAN (or the payment QR carries one) but none was extracted. Bank
+    details are what money is sent to, so a silently dropped IBAN must not go straight
+    through: an extractor that cannot read it has to say so via review."""
+    src = None
+    if ctx.qr and ctx.qr.get("iban"):
+        src = "the payment QR code carries one"
+    elif ctx.page_text and IBAN_ON_PAGE.search(ctx.page_text):
+        src = "the page shows one"
+    if not src:
+        return []
+    return [check("iban_not_extracted", ["vendor_iban"], False, f"no IBAN extracted, but {src}")]
 
 
 def _qr_cross(d, ctx: Ctx, amount_field="total"):
@@ -359,6 +379,10 @@ def validate_invoice(d: dict, ctx: Ctx) -> list[dict]:
     a, b = _date(d.get("invoice_date")), _date(d.get("due_date"))
     if a and b:
         out.append(check("due_after_issue", ["due_date", "invoice_date"], b >= a, f"due {b} {'>=' if b >= a else '<'} issued {a}"))
+        if b >= a:  # a payment term over a year means one of the two dates is misread (e.g. year 2025 read as 2020)
+            term = (b - a).days
+            out.append(check("payment_term", ["due_date", "invoice_date"], term <= 366,
+                             f"payment term {term} days" + ("" if term <= 366 else ": one of the dates is probably misread")))
     out += _lines_math(d, ctx)
     out += _sum_checks(d, ctx)
     out += _vat(d, ctx)
@@ -369,6 +393,8 @@ def validate_invoice(d: dict, ctx: Ctx) -> list[dict]:
     if d.get("vendor_iban"):
         ok, msg = iban_ok(d["vendor_iban"])
         out.append(check("iban", ["vendor_iban"], ok, msg))
+    else:
+        out += _iban_missed(ctx)
     out += _payment(d)
     out += _qr_cross(d, ctx)
     if d.get("vendor_vat_id"):
@@ -443,9 +469,12 @@ VALIDATORS: dict[str, Callable[[dict, Ctx], list[dict]]] = {
 
 
 def validate(doc_type: str, data: dict, lookup: POLookup | None = None, tol: float = 0.02, today: dt.date | None = None,
-             qr: dict | None = None) -> list[dict]:
-    ctx = Ctx(tol=tol, lookup=lookup or NullLookup(), today=today or dt.date.today(), qr=qr)
-    return VALIDATORS.get(doc_type, VALIDATORS["other"])(data or {}, ctx)
+             qr: dict | None = None, page_text: str | None = None, hidden_text: str | None = None) -> list[dict]:
+    from .guard import checks as guard_checks
+
+    ctx = Ctx(tol=tol, lookup=lookup or NullLookup(), today=today or dt.date.today(), qr=qr, page_text=page_text,
+              hidden_text=hidden_text)
+    return guard_checks(page_text, hidden_text) + VALIDATORS.get(doc_type, VALIDATORS["other"])(data or {}, ctx)
 
 
 def errors(results: list[dict]) -> list[dict]:

@@ -14,7 +14,7 @@ import string
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 
 VENDORS = [
     ("Müller Bürotechnik GmbH", "Hauptstraße 12, 80331 München", "DE", "de"),
@@ -260,6 +260,61 @@ def phone_photo(img: Image.Image, rnd: random.Random, strength: float = 1.0) -> 
     return Image.open(io.BytesIO(buf.getvalue()))
 
 
+DAMAGE_KINDS = ("stain", "crease", "fade", "specks", "torn_corner", "water", "tilt")
+
+
+def damage(img: Image.Image, rnd: random.Random, kinds=None, strength: float = 1.0) -> Image.Image:
+    """Simulate a physically damaged paper document: coffee stains, fold creases, faded
+    toner, dust/specks, a torn-off corner, a water-blurred patch, a crooked scan.
+    ``kinds=None`` picks 2-4 at random. Torn corners and water patches destroy what is
+    under them, so expect those fields to need review, not to be recovered."""
+    kinds = list(kinds) if kinds is not None else rnd.sample(DAMAGE_KINDS, rnd.randint(2, 4))
+    img = img.convert("RGB")
+    W, H = img.size
+    arr = np.asarray(img).astype(np.float32)
+    nrng = np.random.default_rng(rnd.randint(0, 10**6))
+    yy, xx = np.mgrid[0:H, 0:W]
+    if "fade" in kinds:  # worn toner: ink drifts towards paper grey, unevenly across the page
+        lift = (0.35 + 0.3 * rnd.random()) * strength * np.linspace(rnd.uniform(0.5, 1), rnd.uniform(0.5, 1), W)[None, :, None]
+        arr = arr + (235 - arr) * lift
+    if "stain" in kinds:  # translucent brown blots with a darker drying ring
+        for _ in range(rnd.randint(1, 3)):
+            cx, cy, r = rnd.uniform(0.15, 0.85) * W, rnd.uniform(0.15, 0.85) * H, rnd.uniform(0.07, 0.16) * max(W, H)
+            d = np.sqrt((xx - cx) ** 2 + ((yy - cy) * rnd.uniform(0.8, 1.2)) ** 2) / r
+            a = (np.clip(1 - d, 0, 1) ** 0.4 * 0.35 + np.exp(-((d - 1) ** 2) / 0.004) * 0.35) * strength
+            arr = arr * (1 - a[..., None] * (1 - np.array([0.78, 0.6, 0.38]))[None, None, :])
+    if "crease" in kinds:  # fold line: dark seam with a shaded side
+        horiz = rnd.random() < 0.6
+        pos = rnd.uniform(0.3, 0.7) * (H if horiz else W)
+        dist = (yy if horiz else xx) - pos
+        shade = 1 - (0.45 * np.exp(-(dist ** 2) / 6.0) + 0.12 * np.exp(-np.clip(dist, 0, None) / 40.0)) * strength
+        arr = arr * shade[..., None]
+    if "specks" in kinds:  # dust, toner dots, paper fibres
+        n = int(W * H * 0.0015 * strength)
+        ys, xs = nrng.integers(0, H, n), nrng.integers(0, W, n)
+        arr[ys, xs] = nrng.choice([20.0, 255.0], size=(n, 1))
+    img = Image.fromarray(np.clip(arr + nrng.normal(0, 3, arr.shape), 0, 255).astype(np.uint8))
+    if "water" in kinds:  # a wet patch: ink bleeds and blurs locally
+        bw, bh = int(W * rnd.uniform(0.2, 0.35)), int(H * rnd.uniform(0.08, 0.15))
+        x0, y0 = rnd.randint(0, W - bw), rnd.randint(0, H - bh)
+        box = (x0, y0, x0 + bw, y0 + bh)
+        img.paste(img.crop(box).filter(ImageFilter.GaussianBlur(2.2 * strength)), box[:2])
+    if "torn_corner" in kinds:  # a corner ripped off: whatever was there is gone
+        cw, ch = int(W * rnd.uniform(0.1, 0.2)), int(H * rnd.uniform(0.06, 0.12))
+        corner = rnd.choice(["tl", "tr", "bl", "br"])
+        cx, cy = (0 if corner[1] == "l" else W), (0 if corner[0] == "t" else H)
+        sx, sy = (1 if corner[1] == "l" else -1), (1 if corner[0] == "t" else -1)
+        pts = [(cx, cy), (cx + sx * cw, cy)]
+        for k in range(1, 6):  # ragged tear edge
+            pts.append((cx + sx * cw * (1 - k / 6) + rnd.uniform(-8, 8), cy + sy * ch * k / 6 + rnd.uniform(-8, 8)))
+        pts.append((cx, cy + sy * ch))
+        ImageDraw.Draw(img).polygon(pts, fill=(70, 70, 75))
+    if "tilt" in kinds:
+        img = img.rotate(rnd.choice([-1, 1]) * rnd.uniform(1.5, 5.0) * strength, resample=Image.BICUBIC,
+                         expand=True, fillcolor=(250, 250, 250))
+    return img
+
+
 def _perspective_coeffs(src, dst):
     m = []
     for (x, y), (u, v) in zip(src, dst):
@@ -271,7 +326,9 @@ def _perspective_coeffs(src, dst):
 
 
 def generate(out: Path, n: int, photo_frac: float = 0.4, seed: int = 0, po_numbers=None,
-             today: dt.date | None = None, payment_qr: bool = False) -> list[dict]:
+             today: dt.date | None = None, payment_qr: bool = False, damaged_frac: float = 0.0) -> list[dict]:
+    """damaged_frac: share of documents rendered as damaged paper scans (see ``damage``).
+    Drawn from a separate random stream, so the default output is unchanged."""
     import pypdfium2 as pdfium
 
     out.mkdir(parents=True, exist_ok=True)
@@ -279,7 +336,18 @@ def generate(out: Path, n: int, photo_frac: float = 0.4, seed: int = 0, po_numbe
     for i in range(n):
         gt, loc, lab, rnd = make_invoice(seed * 100000 + i, po_numbers, today)
         pdf = render_pdf(gt, loc, lab, rnd, payment_qr)
-        if rnd.random() < photo_frac:
+        drnd = random.Random(f"damage-{seed}-{i}")
+        if damaged_frac and drnd.random() < damaged_frac:
+            from .intake import PDFIUM_LOCK
+
+            with PDFIUM_LOCK:
+                doc = pdfium.PdfDocument(pdf)
+                page = doc[0].render(scale=2.2).to_pil()
+                doc.close()
+            fn = f"inv_{i:04d}_damaged.jpg"
+            damage(page, drnd).save(out / fn, quality=85)
+            kind = "damaged"
+        elif rnd.random() < photo_frac:
             from .intake import PDFIUM_LOCK
 
             with PDFIUM_LOCK:

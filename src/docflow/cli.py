@@ -34,7 +34,7 @@ def seed(n: int, photos: float):
                 s.add(db.PurchaseOrder(po_number=po, vendor_name=v, amount_total=amt, currency=cur))
     out = get_settings().data_dir / "samples"
     man = generate(out, n, photos, seed=random.randint(1, 10**6), po_numbers={p[1]: p[0] for p in DEMO_POS},
-                   today=dt.date.today(), payment_qr=True)
+                   today=dt.date.today(), payment_qr=True, damaged_frac=0.15)  # a few stained/creased scans
     for m in man:
         try:
             ingest(m["file"], (out / m["file"]).read_bytes(), source="seed")

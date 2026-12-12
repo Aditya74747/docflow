@@ -86,26 +86,39 @@ def available() -> bool:
     return zxingcpp is not None
 
 
-def decode_payment_qr(pages: list[Image.Image]) -> dict | None:
+def _read(img: Image.Image) -> dict | None:
+    try:
+        results = zxingcpp.read_barcodes(np.asarray(img), formats=zxingcpp.BarcodeFormat.QRCode)
+    except Exception as e:  # noqa: BLE001  (decoder bugs must never fail a document)
+        log.debug("qr decode failed: %s", e)
+        return None
+    for r in results:
+        parsed = parse_payment_qr(r.text)
+        if parsed:
+            return parsed
+    return None
+
+
+def decode_payment_qr(pages: list[Image.Image], enhance: bool = True) -> dict | None:
     """Scan the pages for a payment QR. Bottom half first (where QR-bills live), then the
-    full page, then a 2x upscale for small codes on phone photos."""
+    full page, then a 2x upscale for small codes on phone photos. If none is found and
+    ``enhance`` is on, retry on cleaned-up copies (stained, faded or speckled codes).
+    QR codes carry their own error correction, so a partly damaged code often still reads."""
     if zxingcpp is None:
         return None
     for img in pages:
         g = img.convert("L")
         w, h = g.size
-        cands = [g.crop((0, h // 2, w, h)), g]
-        cands.append(g.resize((w * 2, h * 2), Image.LANCZOS))
-        for c in cands:
-            try:
-                results = zxingcpp.read_barcodes(np.asarray(c), formats=zxingcpp.BarcodeFormat.QRCode)
-            except Exception as e:  # noqa: BLE001  (decoder bugs must never fail a document)
-                log.debug("qr decode failed: %s", e)
-                continue
-            for r in results:
-                parsed = parse_payment_qr(r.text)
-                if parsed:
-                    return parsed
+        for c in (g.crop((0, h // 2, w, h)), g, g.resize((w * 2, h * 2), Image.LANCZOS)):
+            if found := _read(c):
+                return found
+    if enhance:
+        from .enhance import variants
+
+        for img in pages:
+            for _, v in variants(img):
+                if found := _read(v):
+                    return found
     return None
 
 

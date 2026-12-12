@@ -1,4 +1,4 @@
-/* Docflow UI — no build step, no framework. */
+/* Docflow UI — no build step, no framework. English and German. */
 "use strict";
 
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -7,12 +7,154 @@ const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const h = (strings, ...vals) => strings.reduce((a, s, i) => a + s + (i < vals.length ? vals[i] : ""), "");
 
+// ------------------------------------------------------------------ language
+function localStorageGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
+function localStorageSet(k, v) { try { localStorage.setItem(k, v); } catch { /* ignore */ } }
+let LANG = localStorageGet("lang") || ((navigator.language || "en").toLowerCase().startsWith("de") ? "de" : "en");
+const LOC = () => (LANG === "de" ? "de-DE" : "en-GB");
+
+// English text is the key; German is looked up. {x} placeholders are filled from `p`.
+const DE = {
+  "Inbox": "Eingang", "Review": "Prüfen", "Payments": "Zahlungen", "Dashboard": "Übersicht", "Master data": "Stammdaten",
+  "Audit log": "Protokoll", "Settings": "Einstellungen",
+  "Upload invoices, receipts, purchase orders or delivery notes: PDF, scans, phone photos or e-invoices (XRechnung, ZUGFeRD).":
+    "Rechnungen, Belege, Bestellungen oder Lieferscheine hochladen: PDF, Scans, Handyfotos oder E-Rechnungen (XRechnung, ZUGFeRD).",
+  "Load sample documents": "Beispieldokumente laden", "Drop files here or click to upload": "Dateien hier ablegen oder klicken",
+  "Each file is read, checked and either approved or put in front of you.": "Jede Datei wird gelesen, geprüft und entweder freigegeben oder Ihnen vorgelegt.",
+  "All": "Alle", "Needs review": "Zu prüfen", "Auto-approved": "Automatisch freigegeben", "Approved": "Freigegeben", "In progress": "In Arbeit",
+  "Failed": "Fehlgeschlagen", "Rejected": "Abgelehnt", "Queued": "Wartet", "Processing": "Wird gelesen", "Search": "Suchen",
+  "Document": "Dokument", "Status": "Status", "Vendor": "Lieferant", "Number": "Nummer", "Amount": "Betrag", "Note": "Hinweis", "Received": "Eingang",
+  "No documents yet. Upload a file or load the samples.": "Noch keine Dokumente. Datei hochladen oder Beispiele laden.",
+  "All checks passed": "Alle Prüfungen bestanden", "+{n} more": "+{n} weitere", "E-invoice": "E-Rechnung",
+  "Uploading {n} file(s)…": "{n} Datei(en) werden hochgeladen…", "{n} queued": "{n} in Arbeit", "{n} duplicate(s) skipped": "{n} Duplikat(e) übersprungen",
+  "{n} failed": "{n} fehlgeschlagen", "Generating {n} sample invoices…": "{n} Beispielrechnungen werden erzeugt…",
+  "Review queue is empty": "Nichts zu prüfen", "Every document either went straight through or has been reviewed.": "Alle Dokumente wurden automatisch freigegeben oder bereits geprüft.",
+  "Back to inbox": "Zum Eingang", "Document #{id} is being read…": "Dokument #{id} wird gelesen…",
+  "Zoom out": "Verkleinern", "Fit": "Einpassen", "Zoom in": "Vergrößern", "Original": "Original",
+  "What needs your attention": "Was Sie prüfen sollten", "Do not pay yet": "Noch nicht zahlen", "Please check": "Bitte prüfen",
+  "Technical detail": "Technische Details", "Fields": "Felder", "Line items ({n})": "Positionen ({n})", "+ Add row": "+ Zeile",
+  "remove row": "Zeile entfernen", "Checks": "Prüfungen", "{n} checks passed": "{n} Prüfungen bestanden", "show": "anzeigen", "hide": "ausblenden",
+  "No rules for this document type.": "Keine Regeln für diesen Dokumenttyp.", "Details": "Details", "Model": "Modell", "Tokens in / out": "Tokens ein / aus",
+  "Cost": "Kosten", "Processing time": "Verarbeitungszeit", "Payment QR": "Zahlungs-QR", "none found": "keiner gefunden", "Paid": "Bezahlt",
+  "Corrections": "Korrekturen", "History": "Verlauf", "Approve": "Freigeben", "Reject": "Ablehnen", "Re-run": "Neu lesen", "Next": "Weiter",
+  "next uncertain field": "nächstes unsicheres Feld", "Edit again": "Bearbeiten",
+  "Went straight through: no one had to touch it.": "Automatisch freigegeben, ohne manuellen Eingriff.", "Reviewed by {r}": "Geprüft von {r}",
+  "{n} correction(s)": "{n} Korrektur(en)", "Download XRechnung": "XRechnung herunterladen", "you changed this": "von Ihnen geändert", "edited": "geändert",
+  "confidence": "Sicherheit", "critical field": "Pflichtfeld", "escalated ×{n}": "eskaliert ×{n}", "by {a}": "von {a}",
+  "{n} check(s) still need attention. Press Approve again to approve anyway.": "{n} Prüfung(en) offen. Erneut auf Freigeben drücken, um trotzdem freizugeben.",
+  "Approved #{id} in {s} s": "#{id} in {s} s freigegeben", "Rejected #{id}": "#{id} abgelehnt", "Re-running…": "Wird neu gelesen…", "Error": "Fehler",
+  "Read from the e-invoice XML. No AI was needed.": "Aus dem E-Rechnungs-XML gelesen. Keine KI nötig.",
+  "{n} documents processed in the last {d} days": "{n} Dokumente in den letzten {d} Tagen verarbeitet", "{d} days": "{d} Tage",
+  "Straight-through rate": "Automatisierungsquote", "approved with no one touching them": "ohne manuellen Eingriff freigegeben",
+  "Audited auto-approvals correct": "Stichproben korrekt", "{n} randomly audited": "{n} zufällig geprüft", "no audits yet": "noch keine Stichproben",
+  "Cost per 1,000 documents": "Kosten pro 1.000 Dokumente", "{v} per document": "{v} pro Dokument", "Processing time p50": "Verarbeitungszeit (Median)",
+  "Median review time": "Prüfzeit (Median)", "{n} documents reviewed": "{n} Dokumente geprüft", "Model spend this month": "Modellkosten diesen Monat",
+  "of {v} budget": "von {v} Budget", "Documents per day": "Dokumente pro Tag", "Straight-through rate per day": "Automatisierungsquote pro Tag",
+  "Accuracy per field": "Genauigkeit pro Feld", "share of reviewed documents where the field needed no correction": "Anteil geprüfter Dokumente ohne Korrektur des Feldes",
+  "Review some documents to measure field accuracy.": "Prüfen Sie einige Dokumente, um die Genauigkeit zu messen.",
+  "Why documents went to review": "Warum Dokumente geprüft werden mussten", "Model tiers used": "Genutzte Modellstufen", "Time saved": "Zeitersparnis",
+  "Manual minutes per document": "Manuelle Minuten pro Dokument", "Hourly cost (€)": "Stundensatz (€)", "Hours saved": "Gesparte Stunden",
+  "Labour value": "Wert der Arbeitszeit", "Model and infrastructure": "Modell und Infrastruktur", "Human review time": "Manuelle Prüfzeit",
+  "Hours saved = documents × manual minutes − actual review minutes.": "Gesparte Stunden = Dokumente × manuelle Minuten − tatsächliche Prüfminuten.",
+  "Documents by type": "Dokumente nach Typ", "No data yet.": "Noch keine Daten.", "No failed checks.": "Keine fehlgeschlagenen Prüfungen.",
+  "Your ERP's vendor and purchase-order data. Invoices are checked against it: known vendor, bank account on file, open purchase order, amount within the order.":
+    "Lieferanten- und Bestelldaten aus Ihrem ERP. Rechnungen werden dagegen geprüft: bekannter Lieferant, hinterlegtes Konto, offene Bestellung, Betrag im Rahmen.",
+  "Vendors": "Lieferanten", "Vendor legal name": "Firmenname", "VAT ID": "USt-IdNr.", "IBAN on file": "Hinterlegte IBAN", "Add vendor": "Lieferant anlegen",
+  "Blocked": "Gesperrt", "Active": "Aktiv", "Unblock": "Entsperren", "Block": "Sperren", "Delete": "Löschen",
+  "Invoices from a blocked vendor, or paid to a blocked vendor's IBAN under any name, never go straight through.":
+    "Rechnungen gesperrter Lieferanten oder an die IBAN eines gesperrten Lieferanten (unter beliebigem Namen) werden nie automatisch freigegeben.",
+  "No vendors yet. Without vendor data, vendor and bank-account checks are skipped.": "Noch keine Lieferanten. Ohne Lieferantendaten entfallen Lieferanten- und Kontoprüfungen.",
+  "Purchase orders": "Bestellungen", "PO number": "Bestellnummer", "Vendor name": "Lieferant", "Add PO": "Bestellung anlegen", "Open": "Offen", "Closed": "Geschlossen",
+  "No purchase orders yet.": "Noch keine Bestellungen.",
+  "Approved, unpaid invoices planned against the cash you have. Change an assumption and the plan updates.":
+    "Freigegebene, offene Rechnungen, geplant gegen Ihre Liquidität. Ändern Sie eine Annahme, und der Plan passt sich an.",
+  "Plan from": "Planen ab", "{c} cash": "Liquidität {c}", "Available today": "Heute verfügbar", "Expected inflows": "Erwartete Eingänge", "+ Add inflow": "+ Eingang",
+  "None yet. Add confirmed incoming payments.": "Noch keine. Bestätigte Zahlungseingänge hinzufügen.", "amount": "Betrag", "remove": "entfernen",
+  "No approved, unpaid invoices with a due date yet.": "Noch keine freigegebenen, offenen Rechnungen mit Fälligkeit.",
+  "Not in the plan ({n})": "Nicht im Plan ({n})", "{a} short on {d}": "{a} fehlen am {d}", "{l} late, {u} unfunded.": "{l} verspätet, {u} nicht gedeckt.",
+  "Find {a} by {d} to pay every invoice on time.": "{a} bis {d} beschaffen, um alle Rechnungen pünktlich zu zahlen.",
+  "All {n} invoice(s) due in this period can be paid on time.": "Alle {n} fälligen Rechnung(en) in diesem Zeitraum können pünktlich bezahlt werden.",
+  "{n} more fall due later.": "{n} weitere werden später fällig.", "Nothing falls due in the next {n} days.": "In den nächsten {n} Tagen wird nichts fällig.",
+  "Due in this period": "Fällig im Zeitraum", "Pay today": "Heute zahlen", "Mark today's {n} payment(s) as paid": "{n} Zahlung(en) von heute als bezahlt markieren",
+  "pay this supplier first": "diesen Lieferanten zuerst zahlen", "Invoice": "Rechnung", "Due": "Fällig", "Pay on": "Zahlen am", "On time": "Pünktlich",
+  "Late": "Verspätet", "Unfunded": "Nicht gedeckt", "Later": "Später", "{n} days overdue": "{n} Tage überfällig",
+  "Mark {n} invoice(s), {a}, as paid today? They leave the plan and are recorded in the audit log.":
+    "{n} Rechnung(en) über {a} heute als bezahlt markieren? Sie verlassen den Plan und werden protokolliert.",
+  "{n} payment(s) marked as paid": "{n} Zahlung(en) als bezahlt markiert",
+  "Every document received, decision taken, correction made and payment marked, with who and when. Entries are never changed.":
+    "Jeder Eingang, jede Entscheidung, Korrektur und Zahlung, mit wer und wann. Einträge werden nie verändert.",
+  "Reviews": "Prüfungen", "Vendor changes": "Lieferantenänderungen", "Intake": "Eingang", "When": "Wann", "Event": "Ereignis", "By": "Von", "No events yet.": "Noch keine Ereignisse.",
+  "How documents come in, how data reaches your ERP, and how the system learns.": "Wie Dokumente hereinkommen, wie Daten ins ERP gelangen und wie das System lernt.",
+  "Your name": "Ihr Name", "shown on approvals": "erscheint bei Freigaben", "Language": "Sprache", "Pipeline": "Verarbeitung", "Provider": "Anbieter",
+  "Model cascade": "Modellkaskade", "Auto-approve threshold": "Schwelle für automatische Freigabe", "Random QA sample": "Zufällige Stichprobe",
+  "{p} of automatically approved documents": "{p} der automatisch freigegebenen Dokumente", "Budget this month": "Budget diesen Monat",
+  "API access": "API-Zugang", "API key required": "API-Schlüssel erforderlich", "open: set DOCFLOW_API_KEY before going live": "offen: vor dem Livegang DOCFLOW_API_KEY setzen",
+  "Grounding guard": "Abgleich mit der Seite", "on": "an", "off": "aus", "Get data into your ERP": "Daten ins ERP übernehmen",
+  "Every approved document is sent to your webhook as signed JSON.": "Jedes freigegebene Dokument wird als signiertes JSON an Ihren Webhook gesendet.",
+  "webhook configured": "Webhook eingerichtet", "no webhook": "kein Webhook", "Batch export": "Sammelexport", "Invoices CSV": "Rechnungen CSV",
+  "Receipts CSV": "Belege CSV", "All approved (JSON)": "Alle freigegebenen (JSON)", "API documentation": "API-Dokumentation",
+  "E-invoices": "E-Rechnungen", "XRechnung and ZUGFeRD / Factur-X are read straight from their XML: exact data, no AI, no cost. Approved invoices can be downloaded as XRechnung.":
+    "XRechnung und ZUGFeRD / Factur-X werden direkt aus dem XML gelesen: exakte Daten, keine KI, keine Kosten. Freigegebene Rechnungen lassen sich als XRechnung herunterladen.",
+  "Learning loop": "Lernschleife", "Every correction is stored as training data. Export it to fine-tune a smaller model; it is only used if it beats the current one.":
+    "Jede Korrektur wird als Trainingsdatum gespeichert. Exportieren Sie sie zum Nachtrainieren eines kleineren Modells; es wird nur genutzt, wenn es besser ist.",
+  "Download corrections (JSONL)": "Korrekturen herunterladen (JSONL)", "Email intake": "E-Mail-Eingang",
+  "Point vendors (or a forwarding rule) at a dedicated mailbox. Attachments become documents.": "Lieferanten (oder eine Weiterleitung) an ein eigenes Postfach senden lassen. Anhänge werden zu Dokumenten.",
+  "Settings come from DOCFLOW_* environment variables: see .env.example.": "Einstellungen kommen aus DOCFLOW_*-Umgebungsvariablen: siehe .env.example.",
+  "This Docflow instance needs an API key:": "Diese Docflow-Instanz benötigt einen API-Schlüssel:",
+  "Received_ev": "Eingegangen", "Processed": "Verarbeitet", "Sampled for QA": "Für Stichprobe gezogen", "Exported": "Exportiert", "Marked paid": "Als bezahlt markiert",
+  "Payment mark removed": "Zahlungsmarkierung entfernt", "Deleted": "Gelöscht", "Vendor blocked": "Lieferant gesperrt", "Vendor unblocked": "Lieferant entsperrt",
+  "due after the planning window": "fällig nach dem Planungszeitraum", "not enough cash in the planning window": "nicht genug Liquidität im Planungszeitraum",
+  "overdue: pay now": "überfällig: jetzt zahlen", "{n} day(s) after due date": "{n} Tag(e) nach Fälligkeit",
+  "no currency or positive total": "keine Währung oder kein positiver Betrag", "no due date: confirm the payment terms first": "kein Fälligkeitsdatum: zuerst Zahlungsbedingungen klären",
+  "Swiss QR-bill": "Schweizer QR-Rechnung", "EPC GiroCode": "EPC-GiroCode", "Unknown": "Unbekannt",
+};
+const t = (s, p = {}) => (LANG === "de" && DE[s] ? DE[s] : s.replace(/_ev$/, "")).replace(/\{(\w+)\}/g, (_, k) => p[k] ?? "");
+// server notes like "3 day(s) after due date"
+const tNote = (s) => { if (!s) return ""; const m = String(s).match(/^(\d+) day\(s\) after due date$/); return m ? t("{n} day(s) after due date", { n: m[1] }) : t(s); };
+const L = (o) => (o && typeof o === "object" ? (o[LANG] || o.en) : o);  // {en, de} from the server
+
+const FIELD_DE = {
+  vendor_name: "Lieferant", vendor_address: "Lieferantenadresse", vendor_vat_id: "USt-IdNr.", vendor_iban: "IBAN", payment_reference: "Zahlungsreferenz",
+  customer_name: "Kunde", invoice_number: "Rechnungsnummer", invoice_date: "Rechnungsdatum", due_date: "Fälligkeitsdatum", po_number: "Bestellnummer",
+  currency: "Währung", subtotal: "Nettobetrag", tax_amount: "MwSt.-Betrag", total: "Gesamtbetrag", date: "Datum", order_date: "Bestelldatum",
+  delivery_date: "Lieferdatum", delivery_note_number: "Lieferscheinnummer", buyer_name: "Besteller", ship_to: "Lieferadresse", title: "Titel",
+  summary: "Zusammenfassung", description: "Beschreibung", quantity: "Menge", unit_price: "Einzelpreis", vat_rate: "MwSt. %", amount: "Betrag", sku: "Artikelnr.",
+};
+const FIELD_EN = { vendor_vat_id: "VAT ID", vendor_iban: "IBAN", po_number: "PO number", tax_amount: "VAT amount", vat_rate: "VAT %", unit_price: "Unit price", quantity: "Qty" };
+const label = (k) => { const leaf = String(k).replace(/\[\d+\]/g, "").split(".").pop();
+  return LANG === "de" ? (FIELD_DE[leaf] || leaf.replace(/_/g, " ")) : (FIELD_EN[leaf] || leaf.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase())); };
+const TYPE = { invoice: ["Invoice", "Rechnung"], receipt: ["Receipt", "Beleg"], purchase_order: ["Purchase order", "Bestellung"],
+  delivery_note: ["Delivery note", "Lieferschein"], other: ["Other", "Sonstiges"] };
+const typeName = (k) => (TYPE[k] ? TYPE[k][LANG === "de" ? 1 : 0] : k || "");
+
+// ------------------------------------------------------------------ formatting
+function money(v, cur) {
+  if (v == null || v === "") return "—";
+  try { return new Intl.NumberFormat(LOC(), cur ? { style: "currency", currency: cur } : { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v); }
+  catch { return new Intl.NumberFormat(LOC(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v) + (cur ? " " + cur : ""); }
+}
+const num = (v, d = 0) => (v == null ? "—" : new Intl.NumberFormat(LOC(), { maximumFractionDigits: d, minimumFractionDigits: d }).format(v));
+const pct = (v, d = 1) => (v == null ? "—" : new Intl.NumberFormat(LOC(), { style: "percent", maximumFractionDigits: d, minimumFractionDigits: d }).format(v));
+const usd = (v) => (v == null ? "—" : new Intl.NumberFormat(LOC(), { style: "currency", currency: "USD", maximumFractionDigits: v > 0 && v < 0.01 ? 5 : v < 10 ? 3 : 2 }).format(v));
+const fmtDate = (iso) => (iso ? new Date(String(iso).length <= 10 ? iso + "T12:00:00" : iso).toLocaleDateString(LOC(), { day: "2-digit", month: "2-digit", year: "numeric" }) : "—");
+const fmtDateTime = (iso) => new Date(iso).toLocaleString(LOC(), { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+const dayName = (iso) => new Date(iso + "T12:00:00").toLocaleDateString(LOC(), { weekday: "short", day: "numeric", month: "short" });
+function ago(iso) {
+  if (!iso) return "";
+  const s = (new Date(iso) - Date.now()) / 1000, rtf = new Intl.RelativeTimeFormat(LOC(), { numeric: "auto" });
+  if (Math.abs(s) < 60) return rtf.format(0, "second");
+  if (Math.abs(s) < 3600) return rtf.format(Math.round(s / 60), "minute");
+  if (Math.abs(s) < 86400) return rtf.format(Math.round(s / 3600), "hour");
+  return fmtDate(iso);
+}
+
+// ------------------------------------------------------------------ api, toast
 async function api(path, opts = {}, retried = false) {
   const r = await fetch(path, { headers: opts.body && !(opts.body instanceof FormData) ? { "Content-Type": "application/json" } : {}, ...opts,
     body: opts.body && !(opts.body instanceof FormData) ? JSON.stringify(opts.body) : opts.body });
   if (r.status === 401 && !retried) {
     // DOCFLOW_API_KEY is set on the server: ask once, keep it in a cookie so images and downloads work too
-    const key = prompt("This Docflow instance needs an API key:");
+    const key = prompt(t("This Docflow instance needs an API key:"));
     if (key) { document.cookie = `docflow_key=${encodeURIComponent(key)}; path=/; SameSite=Strict`; return api(path, opts, true); }
   }
   if (!r.ok) throw new Error((await r.text()).slice(0, 300));
@@ -20,21 +162,16 @@ async function api(path, opts = {}, retried = false) {
   return ct.includes("json") ? r.json() : r.text();
 }
 function toast(msg, ms = 2600) {
-  const t = $("#toast"); t.textContent = msg; t.hidden = false;
-  clearTimeout(toast._t); toast._t = setTimeout(() => (t.hidden = true), ms);
+  const el = $("#toast"); el.textContent = msg; el.hidden = false;
+  clearTimeout(toast._t); toast._t = setTimeout(() => (el.hidden = true), ms);
 }
-const money = (v, cur) => v == null ? "—" : (cur ? cur + " " : "") + Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const pct = (v, d = 1) => v == null ? "—" : (v * 100).toFixed(d) + "%";
-const usd = (v) => v == null ? "—" : v < 0.01 && v > 0 ? "$" + v.toFixed(5) : "$" + v.toFixed(v < 10 ? 3 : 2);
-const ago = (iso) => { if (!iso) return ""; const s = (Date.now() - new Date(iso)) / 1000;
-  return s < 60 ? "just now" : s < 3600 ? Math.floor(s / 60) + " min ago" : s < 86400 ? Math.floor(s / 3600) + " h ago" : new Date(iso).toLocaleDateString(); };
-const pretty = (k) => k.replace(/_/g, " ").replace(/\bvat\b/i, "VAT").replace(/\biban\b/i, "IBAN").replace(/\bpo\b/i, "PO").replace(/^./, (c) => c.toUpperCase());
 
 const STATUS = {
   queued: ["b-mute", "Queued"], processing: ["b-info spin", "Processing"], auto_approved: ["b-good", "Auto-approved"],
   needs_review: ["b-warn", "Needs review"], approved: ["b-good", "Approved"], rejected: ["b-mute", "Rejected"], failed: ["b-crit", "Failed"],
 };
-const badge = (s, audit) => { const [c, l] = STATUS[s] || ["b-mute", s]; return `<span class="badge ${c}">${l}</span>` + (audit ? ` <span class="badge b-info">QA audit</span>` : ""); };
+const badge = (s, audit) => { const [c, l] = STATUS[s] || ["b-mute", s]; return `<span class="badge ${c}">${t(l)}</span>` + (audit ? ` <span class="badge b-info">QA</span>` : ""); };
+const eBadge = (e) => (e ? `<span class="badge b-info" title="${esc(e.format)}">${t("E-invoice")}</span>` : "");
 
 let SCHEMAS = null, CONFIG = null;
 async function schemas() { return SCHEMAS || (SCHEMAS = await api("/api/schemas")); }
@@ -42,13 +179,19 @@ async function schemas() { return SCHEMAS || (SCHEMAS = await api("/api/schemas"
 let pollTimer = null;
 function stopPoll() { clearTimeout(pollTimer); pollTimer = null; }
 
+function renderChrome() {
+  document.documentElement.lang = LANG;
+  $$("[data-i18n]").forEach((el) => (el.textContent = t(el.dataset.i18n)));
+  $("#top-meta").innerHTML = `<div class="lang" role="group" aria-label="${t("Language")}">` +
+    ["de", "en"].map((l) => `<button data-lang="${l}" class="${l === LANG ? "on" : ""}" aria-pressed="${l === LANG}">${l.toUpperCase()}</button>`).join("") + "</div>";
+  $$("[data-lang]").forEach((b) => (b.onclick = () => { LANG = b.dataset.lang; localStorageSet("lang", LANG); renderChrome(); route(); }));
+}
 async function refreshCounts() {
   try {
     const r = await api("/api/documents?status=needs_review&limit=1");
     const c = $("#review-count"); c.hidden = !r.total; c.textContent = r.total;
     CONFIG = CONFIG || await api("/api/config");
-    $("#top-meta").innerHTML = `<span>Provider: <b>${esc(CONFIG.provider)}</b>${CONFIG.provider === "openai" ? " · " + esc(CONFIG.tiers.map(t => t.model).join(" → ")) : ""}</span>`;
-  } catch (e) { /* ignore */ }
+  } catch { /* ignore */ }
 }
 
 // ------------------------------------------------------------------ router
@@ -57,7 +200,7 @@ async function route() {
   stopPoll(); document.onkeydown = null; window.onresize = null;
   const [name, arg] = (location.hash.replace(/^#\/?/, "") || "inbox").split("/");
   $$("nav a").forEach((a) => a.classList.toggle("active", a.dataset.nav === name));
-  try { await (routes[name] || viewInbox)(arg); } catch (e) { app.innerHTML = `<div class="card empty">Error: ${esc(e.message)}</div>`; }
+  try { await (routes[name] || viewInbox)(arg); } catch (e) { app.innerHTML = `<div class="card empty">${t("Error")}: ${esc(e.message)}</div>`; }
   refreshCounts();
 }
 window.addEventListener("hashchange", route);
@@ -66,55 +209,58 @@ window.addEventListener("hashchange", route);
 let inboxFilter = "";
 async function viewInbox() {
   app.innerHTML = h`
-    <div class="row" style="margin-bottom:14px"><div><h1>Inbox</h1><p class="sub" style="margin:0">Upload invoices, receipts, purchase orders or delivery notes — PDF, scans or phone photos.</p></div>
-      <div class="spacer"></div><button id="seed">Load sample documents</button></div>
-    <label class="drop" id="drop"><input type="file" id="file" multiple accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.webp,.heic" hidden>
-      <strong>Drop files here or click to upload</strong><span class="muted">Each file is classified, extracted, validated and routed automatically</span></label>
-    <div class="card" style="margin-top:16px;padding:12px 14px">
-      <div class="row" style="margin-bottom:8px"><div class="chips" id="chips"></div><div class="spacer"></div>
-        <input id="q" placeholder="Search filename" style="max-width:220px"></div>
+    <div class="pagehead"><div><h1>${t("Inbox")}</h1>
+      <p class="sub">${t("Upload invoices, receipts, purchase orders or delivery notes: PDF, scans, phone photos or e-invoices (XRechnung, ZUGFeRD).")}</p></div>
+      <button id="seed">${t("Load sample documents")}</button></div>
+    <label class="drop" id="drop"><input type="file" id="file" multiple accept=".pdf,.xml,.png,.jpg,.jpeg,.tif,.tiff,.webp,.heic" hidden>
+      <strong>${t("Drop files here or click to upload")}</strong><span class="muted">${t("Each file is read, checked and either approved or put in front of you.")}</span></label>
+    <div class="card listcard">
+      <div class="row toolbar"><div class="chips" id="chips"></div><div class="spacer"></div>
+        <input id="q" type="search" placeholder="${t("Search")}" aria-label="${t("Search")}"></div>
       <div id="list"></div></div>`;
   const filters = [["", "All"], ["needs_review", "Needs review"], ["auto_approved", "Auto-approved"], ["approved", "Approved"], ["queued,processing", "In progress"], ["failed", "Failed"], ["rejected", "Rejected"]];
-  $("#chips").innerHTML = filters.map(([v, l]) => `<span class="chip ${v === inboxFilter ? "on" : ""}" data-v="${v}">${l}</span>`).join("");
+  $("#chips").innerHTML = filters.map(([v, l]) => `<button class="chip ${v === inboxFilter ? "on" : ""}" data-v="${v}">${t(l)}</button>`).join("");
   $("#chips").onclick = (e) => { const c = e.target.closest(".chip"); if (!c) return; inboxFilter = c.dataset.v; viewInbox(); };
   const drop = $("#drop"), file = $("#file");
   ["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
   ["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
   drop.addEventListener("drop", (e) => upload(e.dataTransfer.files));
   file.onchange = () => upload(file.files);
-  $("#seed").onclick = async () => { $("#seed").disabled = true; await api("/api/demo/seed?n=8", { method: "POST" }); toast("Generating 8 sample invoices…"); setTimeout(loadList, 1500); };
+  $("#seed").onclick = async () => { $("#seed").disabled = true; await api("/api/demo/seed?n=8", { method: "POST" }); toast(t("Generating {n} sample invoices…", { n: 8 })); setTimeout(loadList, 1500); };
   let qt; $("#q").oninput = () => { clearTimeout(qt); qt = setTimeout(loadList, 250); };
   await loadList();
 }
 async function upload(files) {
   if (!files.length) return;
   const fd = new FormData(); [...files].forEach((f) => fd.append("files", f));
-  toast(`Uploading ${files.length} file(s)…`);
+  toast(t("Uploading {n} file(s)…", { n: files.length }));
   const res = await api("/api/documents", { method: "POST", body: fd });
   const bad = res.filter((r) => r.status === "error"), dup = res.filter((r) => r.status === "duplicate");
-  toast(`${res.length - bad.length - dup.length} queued` + (dup.length ? ` · ${dup.length} duplicate(s) skipped` : "") + (bad.length ? ` · ${bad.length} failed: ${bad[0].error}` : ""), 4000);
+  toast([t("{n} queued", { n: res.length - bad.length - dup.length }), dup.length ? t("{n} duplicate(s) skipped", { n: dup.length }) : "",
+    bad.length ? t("{n} failed", { n: bad.length }) + ": " + bad[0].error : ""].filter(Boolean).join(" · "), 4500);
   loadList();
+}
+function whyCell(d) {
+  if (d.status === "auto_approved" || d.status === "approved") return `<span class="muted">${t("All checks passed")}</span>`;
+  if (!d.why) return "";
+  return `<span class="why ${d.why.severity}"><i></i>${esc(L(d.why.title))}</span>${d.why.more ? ` <span class="muted">${t("+{n} more", { n: d.why.more })}</span>` : ""}`;
 }
 async function loadList() {
   if (!$("#list")) return;
   const q = $("#q")?.value || "";
   const r = await api(`/api/documents?limit=200${inboxFilter ? "&status=" + inboxFilter : ""}${q ? "&q=" + encodeURIComponent(q) : ""}`);
-  $("#list").innerHTML = !r.items.length ? `<div class="empty">No documents yet. Upload a file or load the samples.</div>` : h`
-    <table><thead><tr><th>#</th><th>File</th><th>Status</th><th>Type</th><th>Vendor</th><th>Number</th><th class="num">Total</th><th>Why</th><th class="num">Cost</th><th>Received</th></tr></thead>
-    <tbody>${r.items.map((d) => h`<tr class="click" data-id="${d.id}">
-      <td class="muted">${d.id}</td><td class="truncate" style="max-width:220px">${esc(d.filename)}</td><td>${badge(d.status, d.audit)}</td>
-      <td>${esc(d.doc_type ? pretty(d.doc_type) : "")}</td><td class="truncate" style="max-width:200px">${esc(d.vendor || "")}</td><td class="mono">${esc(d.number || "")}</td>
+  $("#list").innerHTML = !r.items.length ? `<div class="empty">${t("No documents yet. Upload a file or load the samples.")}</div>` : h`
+    <table class="inbox"><thead><tr><th>${t("Document")}</th><th>${t("Status")}</th><th>${t("Vendor")}</th><th class="num">${t("Amount")}</th><th>${t("Note")}</th><th>${t("Received")}</th></tr></thead>
+    <tbody>${r.items.map((d) => h`<tr class="click" data-id="${d.id}" tabindex="0">
+      <td><div class="truncate doc">${esc(d.filename)}</div><div class="muted small">${esc(typeName(d.doc_type))}${d.number ? " · " + esc(d.number) : ""} ${eBadge(d.einvoice)}</div></td>
+      <td>${badge(d.status, d.audit)}</td>
+      <td class="truncate" style="max-width:220px">${esc(d.vendor || "")}</td>
       <td class="num">${d.total != null ? money(d.total, d.currency) : ""}</td>
-      <td class="truncate muted" style="max-width:260px" title="${esc(d.routing_reason || "")}">${esc(shortReason(d))}</td>
-      <td class="num muted">${d.status === "queued" || d.status === "processing" ? "" : usd(d.cost_usd)}</td><td class="muted">${ago(d.created_at)}</td></tr>`).join("")}</tbody></table>`;
-  $$("#list tr[data-id]").forEach((tr) => (tr.onclick = () => (location.hash = "#/review/" + tr.dataset.id)));
+      <td class="truncate" style="max-width:320px">${whyCell(d)}</td>
+      <td class="muted nowrap">${ago(d.created_at)}</td></tr>`).join("")}</tbody></table>`;
+  $$("#list tr[data-id]").forEach((tr) => { tr.onclick = () => (location.hash = "#/review/" + tr.dataset.id);
+    tr.onkeydown = (e) => { if (e.key === "Enter") tr.onclick(); }; });
   if (r.items.some((d) => d.status === "queued" || d.status === "processing")) { stopPoll(); pollTimer = setTimeout(() => { loadList(); refreshCounts(); }, 2000); }
-}
-function shortReason(d) {
-  if (!d.routing_reason) return "";
-  if (d.status === "auto_approved") return "All checks passed";
-  const parts = d.routing_reason.split("; ");
-  return parts[0] + (parts.length > 1 ? ` (+${parts.length - 1} more)` : "");
 }
 
 // ------------------------------------------------------------------ review
@@ -123,63 +269,59 @@ async function viewReview(id) {
   if (!id) {
     const n = await api("/api/review/next");
     if (n.id) { location.replace("#/review/" + n.id); return; }
-    app.innerHTML = `<div class="card empty"><h2>Review queue is empty</h2><p>Every processed document either went straight through or has been reviewed.</p><a class="btn" href="#/inbox">Back to inbox</a></div>`;
+    app.innerHTML = `<div class="card empty"><h2>${t("Review queue is empty")}</h2><p>${t("Every document either went straight through or has been reviewed.")}</p><a class="btn" href="#/inbox">${t("Back to inbox")}</a></div>`;
     return;
   }
   const [doc, sc] = await Promise.all([api("/api/documents/" + id), schemas()]);
   if (doc.status === "queued" || doc.status === "processing") {
-    app.innerHTML = `<div class="card empty"><span class="badge b-info spin">Processing</span><p>Document #${doc.id} (${esc(doc.filename)}) is being read…</p></div>`;
+    app.innerHTML = `<div class="card empty"><span class="badge b-info spin">${t("Processing")}</span><p>${t("Document #{id} is being read…", { id: doc.id })}</p></div>`;
     pollTimer = setTimeout(() => viewReview(id), 1500); return;
   }
-  Object.assign(R, { doc, sc, page: 0, zoom: 1, active: null, t0: performance.now(),
+  Object.assign(R, { doc, sc, page: 0, zoom: 1, active: null, t0: performance.now(), warned: false,
     type: doc.doc_type || "other", form: structuredClone(doc.final || doc.extracted || {}), checks: doc.validation || [] });
-  const readonly = ["approved", "auto_approved", "rejected"].includes(doc.status);
-  R.readonly = readonly;
+  R.readonly = ["approved", "auto_approved", "rejected"].includes(doc.status);
+  const canX = doc.doc_type === "invoice" && ["approved", "auto_approved"].includes(doc.status);
   app.innerHTML = h`
     <div class="review">
       <div class="card viewer">
         <div class="viewer-bar">
-          <a href="#/inbox" class="btn" style="padding:4px 10px">←</a>
-          <b class="truncate" style="max-width:320px">${esc(doc.filename)}</b>
+          <a href="#/inbox" class="btn icon" aria-label="${t("Back to inbox")}">←</a>
+          <b class="truncate" style="max-width:340px">${esc(doc.filename)}</b>
           <span id="pages"></span><div class="spacer"></div>
-          <button id="zo" title="Zoom out">−</button><button id="zf">Fit</button><button id="zi" title="Zoom in">+</button>
-          <a class="btn" style="padding:4px 10px" href="/api/documents/${doc.id}/original" target="_blank">Original</a>
+          <button id="zo" class="icon" title="${t("Zoom out")}" aria-label="${t("Zoom out")}">−</button><button id="zf">${t("Fit")}</button><button id="zi" class="icon" title="${t("Zoom in")}" aria-label="${t("Zoom in")}">+</button>
+          <a class="btn" href="/api/documents/${doc.id}/original" target="_blank">${t("Original")}</a>
         </div>
         <div class="canvas" id="canvas"><div class="pagewrap" id="pagewrap"><img id="pageimg" alt="page"><svg id="overlay" viewBox="0 0 1 1" preserveAspectRatio="none"></svg></div></div>
       </div>
       <div class="card panel">
         <div class="panel-head">
-          <div class="row" style="gap:10px"><span class="muted">#${doc.id}</span>${badge(doc.status, doc.audit)}<div class="spacer"></div>
-            <select id="dtype" style="width:auto" ${readonly ? "disabled" : ""}>${sc.types.map((t) => `<option value="${t}" ${t === R.type ? "selected" : ""}>${pretty(t)}</option>`).join("")}</select>
-            <span class="muted" title="classification confidence">${doc.doc_type_confidence != null ? pct(doc.doc_type_confidence, 0) : ""}</span></div>
-          ${doc.routing_reason ? `<div class="reason">${esc(doc.routing_reason)}</div>` : ""}
-          ${doc.error ? `<div class="reason" style="color:var(--critical)"><b>Error:</b> <span class="mono">${esc(doc.error.split("\n")[0])}</span></div>` : ""}
+          <div class="row" style="gap:10px"><span class="muted">#${doc.id}</span>${badge(doc.status, doc.audit)} ${eBadge(doc.einvoice)}<div class="spacer"></div>
+            <select id="dtype" style="width:auto" ${R.readonly ? "disabled" : ""} aria-label="${t("Document")}">${sc.types.map((x) => `<option value="${x}" ${x === R.type ? "selected" : ""}>${esc(typeName(x))}</option>`).join("")}</select></div>
+          ${R.readonly ? `<div class="note quiet">${doc.status === "auto_approved" ? t("Went straight through: no one had to touch it.") : t("Reviewed by {r}", { r: esc(doc.reviewer || "—") })}${doc.corrections?.length ? " · " + t("{n} correction(s)", { n: doc.corrections.length }) : ""}</div>` : ""}
+          ${doc.einvoice ? `<div class="note">${t("Read from the e-invoice XML. No AI was needed.")} <span class="muted">${esc(doc.einvoice.format)}</span></div>` : ""}
         </div>
         <div class="panel-body" id="pbody"></div>
         <div class="panel-foot">
-          ${readonly ? `<span class="muted">${doc.status === "auto_approved" ? "Went straight through — no human touched it." : `Reviewed by ${esc(doc.reviewer || "—")}`}${doc.corrections?.length ? ` · ${doc.corrections.length} correction(s)` : ""}</span><div class="spacer"></div>
-            <button id="reopen">Edit again</button>` :
-            `<button class="primary" id="approve">Approve <kbd>Ctrl ↵</kbd></button><button id="reject" class="danger">Reject</button>
-             <span class="muted" style="font-size:12px"><kbd>Alt N</kbd> next uncertain field</span><div class="spacer"></div>`}
-          <button id="reproc" title="Run the pipeline again">Re-run</button>
-          ${doc.next_review_id ? `<a class="btn" href="#/review/${doc.next_review_id}">Next →</a>` : ""}
+          ${R.readonly ? `${canX ? `<a class="btn" href="/api/documents/${doc.id}/xrechnung.xml">${t("Download XRechnung")}</a>` : ""}<button id="reopen">${t("Edit again")}</button><div class="spacer"></div>` :
+            `<button class="primary" id="approve">${t("Approve")} <kbd>Ctrl ↵</kbd></button><button id="reject" class="danger">${t("Reject")}</button><div class="spacer"></div>`}
+          <button id="reproc">${t("Re-run")}</button>
+          ${doc.next_review_id ? `<a class="btn" href="#/review/${doc.next_review_id}">${t("Next")} →</a>` : ""}
         </div>
       </div>
     </div>`;
-  $("#pages").innerHTML = doc.pages > 1 ? Array.from({ length: doc.pages }, (_, i) => `<button data-p="${i}" style="padding:2px 9px">${i + 1}</button>`).join(" ") : "";
+  $("#pages").innerHTML = doc.pages > 1 ? Array.from({ length: doc.pages }, (_, i) => `<button data-p="${i}" class="icon">${i + 1}</button>`).join(" ") : "";
   $("#pages").onclick = (e) => { const b = e.target.closest("[data-p]"); if (b) showPage(+b.dataset.p); };
   $("#zi").onclick = () => setZoom(R.zoom * 1.25); $("#zo").onclick = () => setZoom(R.zoom / 1.25); $("#zf").onclick = () => setZoom(1);
   $("#dtype").onchange = (e) => { R.type = e.target.value; R.form = remap(R.form, R.type); renderForm(); revalidate(); };
-  $("#reproc").onclick = async () => { await api(`/api/documents/${doc.id}/reprocess`, { method: "POST" }); toast("Re-running pipeline…"); viewReview(doc.id); };
-  if (readonly) $("#reopen").onclick = () => { R.readonly = false; doc.status = "needs_review"; viewReviewEditable(); };
+  $("#reproc").onclick = async () => { await api(`/api/documents/${doc.id}/reprocess`, { method: "POST" }); toast(t("Re-running…")); viewReview(doc.id); };
+  if (R.readonly) $("#reopen").onclick = () => { R.readonly = false; doc.status = "needs_review"; viewReviewEditable(); };
   else bindReviewActions();
   showPage(0); renderForm();
   window.onresize = () => setZoom(R.zoom);
-  if (!readonly) setTimeout(() => focusNextUncertain(), 50);
+  if (!R.readonly) setTimeout(() => focusNextUncertain(true), 50);
 }
 function viewReviewEditable() {
-  const f = $(".panel-foot");
-  f.innerHTML = `<button class="primary" id="approve">Approve <kbd>Ctrl ↵</kbd></button><button id="reject" class="danger">Reject</button><div class="spacer"></div>`;
+  $(".panel-foot").innerHTML = `<button class="primary" id="approve">${t("Approve")} <kbd>Ctrl ↵</kbd></button><button id="reject" class="danger">${t("Reject")}</button><div class="spacer"></div>`;
   $("#dtype").disabled = false; bindReviewActions(); renderForm();
 }
 function bindReviewActions() {
@@ -199,8 +341,7 @@ function remap(form, type) {
 function setZoom(z) {
   R.zoom = Math.max(0.4, Math.min(z, 4));
   const cv = $("#canvas"); if (!cv) return;
-  const cw = cv.clientWidth - 32;
-  $("#pagewrap").style.width = cw * R.zoom + "px";
+  $("#pagewrap").style.width = (cv.clientWidth - 32) * R.zoom + "px";
 }
 function showPage(p) {
   R.page = p;
@@ -212,7 +353,7 @@ function drawBoxes() {
   const boxes = R.doc.field_boxes || {}, conf = R.doc.field_confidence || {}, thr = CONFIG?.auto_approve_threshold ?? 0.9;
   $("#overlay").innerHTML = Object.entries(boxes).filter(([, b]) => b.page === R.page).map(([path, b]) => {
     const [x0, y0, x1, y1] = b.bbox, pad = 0.003;
-    return `<rect class="box ${conf[path] < thr ? "low" : ""} ${path === R.active ? "active" : ""}" data-path="${esc(path)}" x="${x0 - pad}" y="${y0 - pad}" width="${x1 - x0 + 2 * pad}" height="${y1 - y0 + 2 * pad}" rx="0.003"><title>${esc(path)}</title></rect>`;
+    return `<rect class="box ${conf[path] < thr ? "low" : ""} ${path === R.active ? "active" : ""}" data-path="${esc(path)}" x="${x0 - pad}" y="${y0 - pad}" width="${x1 - x0 + 2 * pad}" height="${y1 - y0 + 2 * pad}" rx="0.003"><title>${esc(label(path))}</title></rect>`;
   }).join("");
   $$("#overlay .box").forEach((r) => (r.onclick = () => { const inp = $(`input[data-path="${CSS.escape(r.dataset.path)}"]`, $("#pbody")); if (inp) inp.focus(); }));
 }
@@ -241,51 +382,76 @@ function parseNum(s) {
   else if (lc > -1) s = /,\d{1,2}$/.test(s) ? s.replace(",", ".") : s.replace(/,/g, "");
   const n = Number(s); return isNaN(n) ? null : n;
 }
+const norm = (v) => (v == null || v === "" ? null : typeof v === "number" ? Math.round(v * 100) / 100 : String(v).trim());
 function confCell(path) {
   const orig = getPath(R.doc.extracted || {}, path), cur = getPath(R.form, path);
-  if (R.doc.extracted && norm(orig) !== norm(cur)) return `<span class="conf c-mid" title="you changed this">edited</span>`;
-  const c = (R.doc.field_confidence || {})[path]; if (c == null) return `<span class="conf muted">—</span>`;
+  if (R.doc.extracted && norm(orig) !== norm(cur)) return `<span class="conf c-mid" title="${t("you changed this")}">${t("edited")}</span>`;
+  const c = (R.doc.field_confidence || {})[path]; if (c == null || cur == null || cur === "") return `<span class="conf muted"></span>`;
   const thr = CONFIG?.auto_approve_threshold ?? 0.9, cls = c >= thr ? "c-hi" : c >= 0.6 ? "c-mid" : "c-lo";
   const col = c >= thr ? "var(--good)" : c >= 0.6 ? "var(--warning)" : "var(--critical)";
-  return `<span class="conf ${cls}" title="model confidence">${Math.round(c * 100)}<span class="bar"><i style="width:${c * 100}%;background:${col}"></i></span></span>`;
+  return `<span class="conf ${cls}" title="${t("confidence")} ${Math.round(c * 100)}%"><span class="bar"><i style="width:${c * 100}%;background:${col}"></i></span></span>`;
 }
-const norm = (v) => v == null || v === "" ? null : typeof v === "number" ? Math.round(v * 100) / 100 : String(v).trim();
+// fields whose value is shown in the locale's number format but edited as typed
+const isDateField = (k) => /(^|_)date$/.test(String(k).split(".").pop());
+const showDate = (v) => (v && LANG === "de" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v.split("-").reverse().join(".") : v ?? "");
+function parseDate(s) {  // accepts 17.08.2026, 17.8.26 or ISO; stores ISO
+  const m = String(s).trim().match(/^(\d{1,2})\.(\d{1,2})\.(\d{2}|\d{4})$/);
+  if (!m) return s.trim() === "" ? null : s.trim();
+  const y = m[3].length === 2 ? "20" + m[3] : m[3];
+  return `${y}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+}
+const showNum = (v) => (v == null || v === "" ? "" : typeof v === "number" ? v.toLocaleString(LOC(), { maximumFractionDigits: 4 }) : v);
+
+function attentionHtml() {
+  const items = R.doc.attention || [];
+  if (!items.length || R.readonly) return "";
+  const stop = items.some((i) => i.severity === "stop");
+  return `<section class="attention ${stop ? "stop" : ""}" aria-label="${t("What needs your attention")}">
+    <h3>${stop ? t("Do not pay yet") : t("What needs your attention")}</h3>
+    <ol>${items.map((i, n) => `<li class="${i.severity}" data-fields="${esc((i.fields || []).join(","))}" tabindex="0">
+      <div class="at-title">${esc(L(i.title))}</div><div class="at-action">${esc(L(i.action))}</div>
+      ${i.detail ? `<details><summary>${t("Technical detail")}</summary><div class="mono small">${esc(i.detail)}</div></details>` : ""}</li>`).join("")}</ol></section>`;
+}
 function renderForm() {
   const s = R.sc.schemas[R.type], crit = new Set(s.critical), ro = R.readonly ? "readonly" : "";
   const errFields = new Set(R.checks.filter((c) => !c.passed && c.severity === "error").flatMap((c) => c.fields));
-  let html = `<div class="section-title">Validation</div><ul class="checks" id="checks"></ul><div class="section-title">Fields</div>`;
+  let html = attentionHtml() + `<div class="section-title">${t("Fields")}</div>`;
   for (const k of s.order) {
     const f = s.fields[k];
     if (f.kind === "list") continue;
     const v = R.form[k];
     html += `<div class="field ${errFields.has(k) ? "err" : ""} ${R.doc.extracted && norm(getPath(R.doc.extracted, k)) !== norm(v) ? "changed" : ""}">
-      <label title="${esc(f.description || "")}">${pretty(k)}${crit.has(k) ? '<span class="crit" title="critical field">*</span>' : ""}</label>
-      <input data-path="${k}" data-kind="${f.kind}" value="${esc(v ?? "")}" ${ro} placeholder="—" class="${f.kind === "number" ? "num" : ""}">
+      <label for="f-${k}" title="${esc(f.description || "")}">${esc(label(k))}${crit.has(k) ? `<span class="crit" title="${t("critical field")}">*</span>` : ""}</label>
+      <input id="f-${k}" data-path="${k}" data-kind="${isDateField(k) ? "date" : f.kind}" value="${esc(f.kind === "number" ? showNum(v) : isDateField(k) ? showDate(v) : v ?? "")}" ${ro} placeholder="${isDateField(k) && LANG === "de" ? "TT.MM.JJJJ" : "—"}" class="${f.kind === "number" ? "num" : ""}">
       <span data-conf="${k}">${confCell(k)}</span></div>`;
   }
   if (s.fields.line_items) {
     const cols = s.fields.line_items.columns, items = R.form.line_items || [];
-    html += `<div class="section-title">Line items (${items.length})</div><table class="lines"><thead><tr><th></th>${cols.map((c) => `<th class="${c === "description" ? "" : "num"}">${pretty(c).replace("Unit price", "Price").replace("Vat rate", "VAT %").replace("Quantity", "Qty")}</th>`).join("")}<th></th></tr></thead><tbody>
+    html += `<div class="section-title">${t("Line items ({n})", { n: items.length })}</div><table class="lines"><thead><tr><th></th>${cols.map((c) => `<th class="${c === "description" ? "" : "num"}">${esc(label(c))}</th>`).join("")}<th></th></tr></thead><tbody>
       ${items.map((li, i) => `<tr>${(() => { const ps = cols.map((c) => `line_items[${i}].${c}`); const cs = ps.map((p) => (R.doc.field_confidence || {})[p]).filter((x) => x != null); const m = cs.length ? Math.min(...cs) : null;
-        const thr = CONFIG?.auto_approve_threshold ?? 0.9; return `<td class="cf"><i title="lowest field confidence in row" style="background:${m == null ? "var(--grid)" : m >= thr ? "var(--good)" : m >= 0.6 ? "var(--warning)" : "var(--critical)"}"></i></td>`; })()}
-        ${cols.map((c) => { const p = `line_items[${i}].${c}`; return `<td style="${c === "description" ? "width:42%" : ""}"><input data-path="${p}" data-kind="${c === "description" || c === "sku" ? "text" : "number"}" class="${c === "description" || c === "sku" ? "" : "num"} ${errFields.has(p) ? "err" : ""}" value="${esc(li[c] ?? "")}" ${ro}></td>`; }).join("")}
-        <td>${R.readonly ? "" : `<button class="xbtn" data-del="${i}" title="remove row">✕</button>`}</td></tr>`).join("")}
-      </tbody></table>${R.readonly ? "" : `<button id="addrow" style="margin-top:6px;padding:3px 10px;font-size:12.5px">+ Add row</button>`}`;
+        const thr = CONFIG?.auto_approve_threshold ?? 0.9; return `<td class="cf"><i style="background:${m == null ? "var(--grid)" : m >= thr ? "var(--good)" : m >= 0.6 ? "var(--warning)" : "var(--critical)"}"></i></td>`; })()}
+        ${cols.map((c) => { const p = `line_items[${i}].${c}`, isNum = !(c === "description" || c === "sku");
+          return `<td style="${c === "description" ? "width:42%" : ""}"><input data-path="${p}" data-kind="${isNum ? "number" : "text"}" class="${isNum ? "num" : ""} ${errFields.has(p) ? "err" : ""}" value="${esc(isNum ? showNum(li[c]) : li[c] ?? "")}" ${ro} aria-label="${esc(label(c))}"></td>`; }).join("")}
+        <td>${R.readonly ? "" : `<button class="xbtn" data-del="${i}" title="${t("remove row")}" aria-label="${t("remove row")}">✕</button>`}</td></tr>`).join("")}
+      </tbody></table>${R.readonly ? "" : `<button id="addrow" class="small-btn">${t("+ Add row")}</button>`}`;
   }
-  html += `<div class="section-title">Processing</div><div class="kv" style="font-size:12.5px">
-    <div>Model</div><div class="mono">${esc(R.doc.model || "—")}${R.doc.tiers_tried > 1 ? ` <span class="badge b-info">escalated ×${R.doc.tiers_tried - 1}</span>` : ""}</div>
-    <div>Tokens in / out</div><div>${R.doc.tokens_in} / ${R.doc.tokens_out}</div>
-    <div>Cost</div><div>${usd(R.doc.cost_usd)}</div><div>Latency</div><div>${(R.doc.latency_ms / 1000).toFixed(2)} s</div>
-    <div>Payment QR</div><div>${qrLine(R.doc.payment_qr)}</div>
-    ${R.doc.paid_at ? `<div>Paid</div><div>${esc(R.doc.paid_at.slice(0, 10))}</div>` : ""}
-    ${R.doc.corrections?.length ? `<div>Corrections</div><div>${R.doc.corrections.map((c) => `<div class="mono">${esc(c.field)}: ${esc(c.from ?? "∅")} → <b>${esc(c.to ?? "∅")}</b></div>`).join("")}</div>` : ""}</div>
-    ${R.doc.events?.length ? `<div class="section-title">History</div><ol class="timeline">${R.doc.events.map(eventItem).join("")}</ol>` : ""}`;
+  html += `<div class="section-title">${t("Checks")}</div><ul class="checks" id="checks"></ul>
+    <details class="more"><summary>${t("Details")}</summary><div class="kv small">
+    <div>${t("Model")}</div><div class="mono">${esc(R.doc.model || "—")}${R.doc.tiers_tried > 1 ? ` <span class="badge b-info">${t("escalated ×{n}", { n: R.doc.tiers_tried - 1 })}</span>` : ""}</div>
+    <div>${t("Tokens in / out")}</div><div>${num(R.doc.tokens_in)} / ${num(R.doc.tokens_out)}</div>
+    <div>${t("Cost")}</div><div>${usd(R.doc.cost_usd)}</div><div>${t("Processing time")}</div><div>${num((R.doc.latency_ms || 0) / 1000, 1)} s</div>
+    <div>${t("Payment QR")}</div><div>${qrLine(R.doc.payment_qr)}</div>
+    ${R.doc.paid_at ? `<div>${t("Paid")}</div><div>${fmtDate(R.doc.paid_at)}</div>` : ""}
+    ${R.doc.corrections?.length ? `<div>${t("Corrections")}</div><div>${R.doc.corrections.map((c) => `<div><span class="muted">${esc(label(c.field))}:</span> ${esc(c.from ?? "∅")} → <b>${esc(c.to ?? "∅")}</b></div>`).join("")}</div>` : ""}</div>
+    ${R.doc.events?.length ? `<div class="section-title">${t("History")}</div><ol class="timeline">${R.doc.events.map(eventItem).join("")}</ol>` : ""}</details>`;
   $("#pbody").innerHTML = html;
   renderChecks();
+  $$("#pbody .attention li[data-fields]").forEach((li) => { const go = () => { const f = li.dataset.fields.split(",")[0]; const inp = f && $(`input[data-path="${CSS.escape(f)}"]`, $("#pbody")); inp?.focus(); };
+    li.onclick = (e) => { if (!e.target.closest("details")) go(); }; li.onkeydown = (e) => { if (e.key === "Enter") go(); }; });
   $$("#pbody [data-path]").forEach((inp) => {
     inp.onfocus = () => setActive(inp.dataset.path);
     inp.oninput = () => {
-      const v = inp.dataset.kind === "number" ? parseNum(inp.value) : (inp.value.trim() === "" ? null : inp.value);
+      const v = inp.dataset.kind === "number" ? parseNum(inp.value) : inp.dataset.kind === "date" ? parseDate(inp.value) : (inp.value.trim() === "" ? null : inp.value);
       setPath(R.form, inp.dataset.path, v);
       const cc = $(`[data-conf="${CSS.escape(inp.dataset.path)}"]`); if (cc) cc.innerHTML = confCell(inp.dataset.path);
       inp.closest(".field")?.classList.toggle("changed", R.doc.extracted && norm(getPath(R.doc.extracted, inp.dataset.path)) !== norm(v));
@@ -296,31 +462,26 @@ function renderForm() {
   const add = $("#addrow"); if (add) add.onclick = () => { const cols = R.sc.schemas[R.type].fields.line_items.columns; (R.form.line_items ||= []).push(Object.fromEntries(cols.map((c) => [c, null]))); renderForm(); };
 }
 function qrLine(q) {
-  if (!q) return `<span class="muted">none found</span>`;
-  const name = q.format === "swiss_qr" ? "Swiss QR-bill" : "EPC GiroCode";
-  return `<span class="badge b-info">${name}</span> <span class="mono">${esc(q.iban || "")}</span>${q.amount != null ? ` · ${money(q.amount, q.currency)}` : ""}${q.reference ? ` · <span class="mono">${esc(q.reference)}</span>` : ""}`;
+  if (!q) return `<span class="muted">${t("none found")}</span>`;
+  return `${t(q.format === "swiss_qr" ? "Swiss QR-bill" : "EPC GiroCode")} · <span class="mono">${esc(q.iban || "")}</span>${q.amount != null ? ` · ${money(q.amount, q.currency)}` : ""}`;
 }
-const ACTION_LABEL = { received: "Received", processed: "Processed", failed: "Failed", qa_audit: "Sampled for QA", approved: "Approved", rejected: "Rejected",
+const ACTION_LABEL = { received: "Received_ev", processed: "Processed", failed: "Failed", qa_audit: "Sampled for QA", approved: "Approved", rejected: "Rejected",
   exported: "Exported", paid: "Marked paid", unpaid: "Payment mark removed", reprocess: "Re-run", deleted: "Deleted",
   vendor_blocked: "Vendor blocked", vendor_unblocked: "Vendor unblocked" };
+const actionLabel = (a) => (ACTION_LABEL[a] ? t(ACTION_LABEL[a]) : a);
 function eventItem(e) {
-  return `<li><span class="t muted" title="${esc(e.at)}">${esc(new Date(e.at).toLocaleString())}</span><b>${esc(ACTION_LABEL[e.action] || e.action)}</b>` +
-    `${e.actor && e.actor !== "system" ? ` <span class="muted">by ${esc(e.actor)}</span>` : ""}${e.detail ? `<div class="d">${esc(e.detail)}</div>` : ""}</li>`;
+  return `<li><span class="t muted">${esc(fmtDateTime(e.at))}</span><b>${esc(actionLabel(e.action))}</b>` +
+    `${e.actor && e.actor !== "system" ? ` <span class="muted">${t("by {a}", { a: esc(e.actor) })}</span>` : ""}${e.detail ? `<div class="d">${esc(e.detail)}</div>` : ""}</li>`;
 }
 function renderChecks() {
-  const order = { error: 0, warning: 1 };
-  const cs = [...R.checks].sort((a, b) => (a.passed - b.passed) || ((order[a.severity] ?? 2) - (order[b.severity] ?? 2)));
-  const item = (c) => {
-    const cls = c.passed ? "" : c.severity === "error" ? "fail" : "warn";
-    const ico = c.passed ? `<span class="ico ok" aria-label="passed">✓</span>` : c.severity === "error" ? `<span class="ico fail" aria-label="failed">!</span>` : `<span class="ico warn" aria-label="warning">!</span>`;
-    return `<li class="${cls}" data-fields="${esc(c.fields.join(","))}">${ico}<span>${esc(c.message)}</span></li>`;
-  };
-  const open = cs.filter((c) => !c.passed), ok = cs.filter((c) => c.passed);
-  $("#checks").innerHTML = !cs.length ? `<li class="muted">No rules for this document type.</li>` :
-    open.map(item).join("") + (ok.length ? `<li class="okline"><span class="ico ok">✓</span><span><a href="#" id="showok">${ok.length} checks passed</a></span></li>` +
+  const ok = R.checks.filter((c) => c.passed), open = R.checks.filter((c) => !c.passed);
+  const item = (c) => `<li class="${c.passed ? "" : c.severity === "error" ? "fail" : "warn"}" data-fields="${esc(c.fields.join(","))}">
+    <span class="ico ${c.passed ? "ok" : c.severity === "error" ? "fail" : "warn"}" aria-hidden="true">${c.passed ? "✓" : "!"}</span><span>${esc(c.message)}</span></li>`;
+  $("#checks").innerHTML = !R.checks.length ? `<li class="muted">${t("No rules for this document type.")}</li>` :
+    open.map(item).join("") + (ok.length ? `<li class="okline"><span class="ico ok" aria-hidden="true">✓</span><span>${t("{n} checks passed", { n: ok.length })} · <a href="#" id="showok">${R.showOk ? t("hide") : t("show")}</a></span></li>` +
       `<div id="oklist" ${R.showOk ? "" : "hidden"}>${ok.map(item).join("")}</div>` : "");
-  const so = $("#showok"); if (so) so.onclick = (e) => { e.preventDefault(); R.showOk = !R.showOk; $("#oklist").hidden = !R.showOk; };
-  $$("#checks li[data-fields]").forEach((li) => (li.onclick = () => { const f = li.dataset.fields.split(",")[0]; const inp = $(`input[data-path="${CSS.escape(f)}"]`, $("#pbody")); inp?.focus(); }));
+  const so = $("#showok"); if (so) so.onclick = (e) => { e.preventDefault(); R.showOk = !R.showOk; renderChecks(); };
+  $$("#checks li[data-fields]").forEach((li) => (li.onclick = () => { const f = li.dataset.fields.split(",")[0]; $(`input[data-path="${CSS.escape(f)}"]`, $("#pbody"))?.focus(); }));
 }
 async function revalidate() {
   try {
@@ -328,34 +489,30 @@ async function revalidate() {
     R.checks = r.validation; renderChecks();
     const err = new Set(R.checks.filter((c) => !c.passed && c.severity === "error").flatMap((c) => c.fields));
     $$("#pbody [data-path]").forEach((inp) => { const f = inp.closest(".field"); (f || inp).classList.toggle("err", err.has(inp.dataset.path)); });
-  } catch (e) { /* ignore transient */ }
+  } catch { /* ignore transient */ }
 }
-function focusNextUncertain() {
+function focusNextUncertain(initial) {
   const thr = CONFIG?.auto_approve_threshold ?? 0.9, conf = R.doc.field_confidence || {};
   const err = new Set(R.checks.filter((c) => !c.passed && c.severity === "error").flatMap((c) => c.fields));
   const inputs = $$("#pbody [data-path]");
   const cur = inputs.findIndex((i) => i.dataset.path === R.active);
   const crit = new Set([...(R.sc.schemas[R.type].critical || []), "vendor_iban", "po_number"]);
-  // failing checks first, then low-confidence values; skip empty optional fields
   const bad = (i) => err.has(i.dataset.path) || ((conf[i.dataset.path] ?? 1) < thr && (i.value !== "" || crit.has(i.dataset.path)));
   const next = inputs.slice(cur + 1).find(bad) || inputs.find(bad);
-  if (next) { next.focus(); next.select?.(); }
+  // on opening, keep the attention list in view: highlight the field without scrolling to it
+  if (next) { next.focus({ preventScroll: !!initial }); next.select?.(); }
 }
 async function submitReview(action) {
   if (R.busy) return; R.busy = true;
   try {
     const failing = R.checks.filter((c) => !c.passed && c.severity === "error");
-    if (action === "approve" && failing.length) {
-      if (!R.warned) { R.warned = true; toast(`${failing.length} check(s) still failing — press Approve again to approve anyway`, 3500); return; }
-    }
+    if (action === "approve" && failing.length && !R.warned) { R.warned = true; toast(t("{n} check(s) still need attention. Press Approve again to approve anyway.", { n: failing.length }), 4000); return; }
     await api(`/api/documents/${R.doc.id}/review`, { method: "POST", body: { action, doc_type: R.type, data: R.form, reviewer: localStorageGet("reviewer") || "reviewer", seconds: (performance.now() - R.t0) / 1000 } });
-    toast(action === "approve" ? `Approved #${R.doc.id} in ${((performance.now() - R.t0) / 1000).toFixed(0)} s` : `Rejected #${R.doc.id}`);
+    toast(action === "approve" ? t("Approved #{id} in {s} s", { id: R.doc.id, s: ((performance.now() - R.t0) / 1000).toFixed(0) }) : t("Rejected #{id}", { id: R.doc.id }));
     const n = await api("/api/review/next");
     location.hash = n.id ? "#/review/" + n.id : "#/inbox";
-  } catch (e) { toast("Error: " + e.message, 5000); } finally { R.busy = false; }
+  } catch (e) { toast(t("Error") + ": " + e.message, 5000); } finally { R.busy = false; }
 }
-function localStorageGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
-function localStorageSet(k, v) { try { localStorage.setItem(k, v); } catch { /* ignore */ } }
 
 // ------------------------------------------------------------------ dashboard
 let dashDays = 30;
@@ -365,81 +522,78 @@ async function viewDashboard() {
   const savedH = Math.max(0, m.processed * manualMin / 60 - m.review_seconds.total_minutes / 60);
   const budgetPct = m.cost.monthly_budget ? m.cost.month_spend / m.cost.monthly_budget : 0;
   app.innerHTML = h`
-    <div class="row" style="margin-bottom:14px"><div><h1>Dashboard</h1><p class="sub" style="margin:0">${m.processed} documents processed in the last ${m.window_days} days</p></div><div class="spacer"></div>
-      <div class="chips" id="range">${[7, 30, 90].map((d) => `<span class="chip ${d === dashDays ? "on" : ""}" data-d="${d}">${d} days</span>`).join("")}</div></div>
+    <div class="pagehead"><div><h1>${t("Dashboard")}</h1><p class="sub">${t("{n} documents processed in the last {d} days", { n: num(m.processed), d: m.window_days })}</p></div>
+      <div class="chips" id="range">${[7, 30, 90].map((d) => `<button class="chip ${d === dashDays ? "on" : ""}" data-d="${d}">${t("{d} days", { d })}</button>`).join("")}</div></div>
     <div class="grid tiles">
-      ${tile("Straight-through rate", pct(m.stp_rate), "auto-approved, no human touch")}
-      ${tile("Audited auto-approvals correct", m.audit_clean_rate == null ? "—" : pct(m.audit_clean_rate), m.audited ? `${m.audited} randomly audited` : "no audits yet (audit rate " + pct(CONFIG?.audit_rate ?? 0, 0) + ")")}
-      ${tile("Cost per 1,000 docs", usd(m.cost.per_1000), `${usd(m.cost.per_doc)} per document`)}
-      ${tile("Latency p50 / p95", m.latency_ms.p50 == null ? "—" : (m.latency_ms.p50 / 1000).toFixed(1) + " s", m.latency_ms.p95 == null ? "" : "p95 " + (m.latency_ms.p95 / 1000).toFixed(1) + " s")}
-      ${tile("Median review time", m.review_seconds.p50 == null ? "—" : m.review_seconds.p50.toFixed(0) + " s", `${m.reviewed_docs} documents reviewed`)}
-      <div class="card tile"><div class="k">Monthly model spend</div><div class="v">${usd(m.cost.month_spend)}</div><div class="d">of ${usd(m.cost.monthly_budget)} budget</div><div class="meter" title="${pct(budgetPct)}"><i style="width:${Math.min(100, budgetPct * 100)}%;background:${budgetPct > 0.9 ? "var(--critical)" : budgetPct > 0.7 ? "var(--warning)" : "var(--series-1)"}"></i></div></div>
+      ${tile(t("Straight-through rate"), pct(m.stp_rate), t("approved with no one touching them"))}
+      ${tile(t("Audited auto-approvals correct"), m.audit_clean_rate == null ? "—" : pct(m.audit_clean_rate), m.audited ? t("{n} randomly audited", { n: m.audited }) : t("no audits yet"))}
+      ${tile(t("Median review time"), m.review_seconds.p50 == null ? "—" : num(m.review_seconds.p50) + " s", t("{n} documents reviewed", { n: m.reviewed_docs }))}
+      ${tile(t("Processing time p50"), m.latency_ms.p50 == null ? "—" : num(m.latency_ms.p50 / 1000, 1) + " s", "")}
+      <div class="card tile"><div class="k">${t("Model spend this month")}</div><div class="v">${usd(m.cost.month_spend)}</div><div class="d">${t("of {v} budget", { v: usd(m.cost.monthly_budget) })}</div><div class="meter"><i style="width:${Math.min(100, budgetPct * 100)}%;background:${budgetPct > 0.9 ? "var(--critical)" : budgetPct > 0.7 ? "var(--warning)" : "var(--series-1)"}"></i></div></div>
     </div>
     <div class="grid charts">
-      <div class="card chart"><h2>Documents per day</h2><div id="c-vol"></div></div>
-      <div class="card chart"><h2>Straight-through rate per day</h2><div id="c-stp"></div></div>
-      <div class="card"><h2>Accuracy per field <span class="muted" style="font-weight:400;font-size:12.5px">— share of reviewed docs where the field needed no correction</span></h2><div id="c-acc"></div></div>
-      <div class="card"><h2>Why documents went to review</h2><div id="c-checks"></div>
-        <h2 style="margin-top:18px">Model tiers used</h2><div id="c-tiers"></div></div>
-      <div class="card"><h2>Value estimate</h2>
-        <div class="row" style="gap:10px;margin-bottom:12px;font-size:13px"><label>Manual minutes/doc <input id="mm" type="number" value="${manualMin}" style="width:70px"></label>
-          <label>Loaded cost €/h <input id="hr" type="number" value="${rate}" style="width:70px"></label></div>
-        <div class="kv"><div>Hours saved (window)</div><div><b>${savedH.toFixed(1)} h</b></div>
-          <div>Labour value</div><div><b>€${(savedH * rate).toFixed(0)}</b></div>
-          <div>Model + infra spend (window)</div><div>${usd(m.cost.window_total)}</div>
-          <div>Human review time</div><div>${m.review_seconds.total_minutes.toFixed(1)} min</div></div>
-        <p class="muted" style="font-size:12px;margin-bottom:0">Hours saved = docs × manual minutes − actual review minutes. Field accuracy is measured on human-reviewed documents; audited auto-approvals estimate straight-through precision.</p></div>
-      <div class="card"><h2>Volume by type & status</h2><div id="c-types"></div></div>
+      <div class="card chart"><h2>${t("Documents per day")}</h2><div id="c-vol"></div></div>
+      <div class="card"><h2>${t("Why documents went to review")}</h2><div id="c-checks"></div></div>
+      <div class="card chart"><h2>${t("Straight-through rate per day")}</h2><div id="c-stp"></div></div>
+      <div class="card"><h2>${t("Accuracy per field")}</h2><p class="muted small" style="margin-top:-6px">${t("share of reviewed documents where the field needed no correction")}</p><div id="c-acc"></div></div>
+      <div class="card"><h2>${t("Time saved")}</h2>
+        <div class="row" style="gap:12px;margin-bottom:12px;flex-wrap:wrap"><label class="inl">${t("Manual minutes per document")} <input id="mm" type="number" value="${manualMin}"></label>
+          <label class="inl">${t("Hourly cost (€)")} <input id="hr" type="number" value="${rate}"></label></div>
+        <div class="kv"><div>${t("Hours saved")}</div><div><b>${num(savedH, 1)} h</b></div>
+          <div>${t("Labour value")}</div><div><b>${money(savedH * rate, "EUR")}</b></div>
+          <div>${t("Model and infrastructure")}</div><div>${usd(m.cost.window_total)}</div>
+          <div>${t("Human review time")}</div><div>${num(m.review_seconds.total_minutes, 1)} min</div></div>
+        <p class="muted small" style="margin-bottom:0">${t("Hours saved = documents × manual minutes − actual review minutes.")}</p></div>
+      <div class="card"><h2>${t("Documents by type")}</h2><div id="c-types"></div><h2 style="margin-top:18px">${t("Model tiers used")}</h2><div id="c-tiers"></div></div>
     </div>`;
   $("#range").onclick = (e) => { const c = e.target.closest("[data-d]"); if (c) { dashDays = +c.dataset.d; viewDashboard(); } };
   $("#mm").onchange = (e) => { localStorageSet("manualMin", e.target.value); viewDashboard(); };
   $("#hr").onchange = (e) => { localStorageSet("hourlyRate", e.target.value); viewDashboard(); };
-  // zero-fill the whole window so the x-axis is real time, not just days with data
   const byDate = Object.fromEntries(m.series.map((x) => [x.date, x]));
-  const days = Array.from({ length: m.window_days }, (_, i) => { const d = new Date(Date.now() - (m.window_days - 1 - i) * 864e5); return d.toISOString().slice(0, 10); });
+  const days = Array.from({ length: m.window_days }, (_, i) => new Date(Date.now() - (m.window_days - 1 - i) * 864e5).toISOString().slice(0, 10));
   const full = days.map((d) => byDate[d] || { date: d, docs: 0, auto: 0, review: 0, stp: null });
-  barChart($("#c-vol"), full.map((s) => ({ x: s.date.slice(5), v: s.docs, tip: `${s.date}: ${s.docs} docs (${s.auto} auto, ${s.review} review)` })));
-  lineChart($("#c-stp"), full.filter((s) => s.docs).map((s) => ({ x: s.date.slice(5), v: s.stp, tip: `${s.date}: ${pct(s.stp)} of ${s.docs} docs` })), { max: 1, fmt: (v) => Math.round(v * 100) + "%" });
-  $("#c-acc").innerHTML = m.field_accuracy.length ? m.field_accuracy.slice(0, 14).map((f) => hbar(f.field, f.accuracy, `${pct(f.accuracy, 0)} · n=${f.n}`)).join("") : `<div class="empty">Review some documents to measure field accuracy.</div>`;
-  const tot = m.failed_checks.reduce((a, [, n]) => a + n, 0);
-  $("#c-checks").innerHTML = m.failed_checks.length ? m.failed_checks.map(([k, n]) => hbar(k, n / tot, `${n}`)).join("") : `<div class="empty">No failed checks.</div>`;
-  const tc = m.by_tier.reduce((a, t) => a + t.calls, 0);
-  $("#c-tiers").innerHTML = m.by_tier.length ? m.by_tier.map((t) => hbar(t.tier, t.calls / tc, `${t.calls} · ${usd(t.cost)}`)).join("") : `<div class="empty">—</div>`;
+  const short = (iso) => new Date(iso + "T12:00:00").toLocaleDateString(LOC(), { day: "2-digit", month: "2-digit" });
+  barChart($("#c-vol"), full.map((s) => ({ x: short(s.date), v: s.docs, tip: `${fmtDate(s.date)}: ${s.docs}` })));
+  lineChart($("#c-stp"), full.filter((s) => s.docs).map((s) => ({ x: short(s.date), v: s.stp, tip: `${fmtDate(s.date)}: ${pct(s.stp)} (${s.docs})` })), { max: 1, fmt: (v) => pct(v, 0) });
+  $("#c-acc").innerHTML = m.field_accuracy.length ? m.field_accuracy.slice(0, 12).map((f) => hbar(label(f.field), f.accuracy, `${pct(f.accuracy, 0)} · n=${f.n}`)).join("") : `<div class="empty">${t("Review some documents to measure field accuracy.")}</div>`;
+  const tot = m.failed_checks.reduce((a, [, n]) => a + n, 0), titles = m.failed_check_titles || {};
+  $("#c-checks").innerHTML = m.failed_checks.length ? m.failed_checks.map(([k, n]) => hbar(titles[k] ? titles[k][LANG === "de" ? 1 : 0] : k, n / tot, `${n}`, true)).join("") : `<div class="empty">${t("No failed checks.")}</div>`;
+  const tc = m.by_tier.reduce((a, x) => a + x.calls, 0);
+  $("#c-tiers").innerHTML = m.by_tier.length ? m.by_tier.map((x) => hbar(x.tier, x.calls / tc, `${x.calls} · ${usd(x.cost)}`)).join("") : `<div class="empty">—</div>`;
   const types = Object.entries(m.by_type), tt = types.reduce((a, [, n]) => a + n, 0);
-  $("#c-types").innerHTML = (types.length ? types.map(([k, n]) => hbar(pretty(k || "unknown"), n / tt, `${n}`)).join("") : "") +
+  $("#c-types").innerHTML = (types.length ? types.map(([k, n]) => hbar(typeName(k || "other"), n / tt, `${n}`)).join("") : "") +
     `<div style="margin-top:12px" class="chips">${Object.entries(m.counts).map(([k, n]) => `${badge(k)} <span class="muted" style="margin-right:8px">${n}</span>`).join("")}</div>`;
 }
 const tile = (k, v, d) => `<div class="card tile"><div class="k">${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`;
-const hbar = (label, frac, val) => `<div class="hbar"><span class="truncate mono" title="${esc(label)}">${esc(label)}</span><span class="track"><i style="width:${Math.max(1, frac * 100)}%"></i></span><span class="num" style="text-align:right">${val}</span></div>`;
+const hbar = (lab, frac, val, wide) => `<div class="hbar ${wide ? "wide" : ""}"><span class="truncate" title="${esc(lab)}">${esc(lab)}</span><span class="track"><i style="width:${Math.max(1, frac * 100)}%"></i></span><span class="num">${val}</span></div>`;
 
-function tipEl() { let t = $(".tip"); if (!t) { t = document.createElement("div"); t.className = "tip"; t.hidden = true; document.body.appendChild(t); } return t; }
-function showTip(e, text) { const t = tipEl(); t.textContent = text; t.hidden = false; t.style.left = e.clientX + 12 + "px"; t.style.top = e.clientY - 34 + "px"; }
+function tipEl() { let x = $(".tip"); if (!x) { x = document.createElement("div"); x.className = "tip"; x.hidden = true; document.body.appendChild(x); } return x; }
+function showTip(e, text) { const x = tipEl(); x.textContent = text; x.hidden = false; x.style.left = e.clientX + 12 + "px"; x.style.top = e.clientY - 34 + "px"; }
 function hideTip() { tipEl().hidden = true; }
-function axes(W, H, P, max, fmt, data) {
-  const ticks = [0, 0.5, 1].map((f) => f * max);
-  let s = ticks.map((t) => { const y = H - P.b - (t / max) * (H - P.t - P.b); return `<line class="gl" x1="${P.l}" x2="${W - P.r}" y1="${y}" y2="${y}"/><text class="ax" x="${P.l - 6}" y="${y + 4}" text-anchor="end">${fmt(t)}</text>`; }).join("");
-  return s;
+function axes(W, H, P, max, fmt) {
+  return [0, 0.5, 1].map((f) => f * max).map((v) => { const y = H - P.b - (v / max) * (H - P.t - P.b);
+    return `<line class="gl" x1="${P.l}" x2="${W - P.r}" y1="${y}" y2="${y}"/><text class="ax" x="${P.l - 6}" y="${y + 4}" text-anchor="end">${fmt(v)}</text>`; }).join("");
 }
 function barChart(el, data, o = {}) {
-  if (!data.length) { el.innerHTML = `<div class="empty">No data yet.</div>`; return; }
-  const W = 560, H = 200, P = { l: 34, r: 8, t: 10, b: 24 }, max = Math.max(1, ...data.map((d) => d.v)), fmt = o.fmt || ((v) => Math.round(v));
+  if (!data.length) { el.innerHTML = `<div class="empty">${t("No data yet.")}</div>`; return; }
+  const W = 560, H = 200, P = { l: 40, r: 8, t: 10, b: 24 }, max = Math.max(1, ...data.map((d) => d.v)), fmt = o.fmt || ((v) => num(v, max < 4 && v % 1 ? 1 : 0));
   const bw = (W - P.l - P.r) / data.length, step = Math.ceil(data.length / 8);
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}">${axes(W, H, P, max, fmt, data)}${data.map((d, i) => {
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img">${axes(W, H, P, max, fmt)}${data.map((d, i) => {
     const bh = (d.v / max) * (H - P.t - P.b), w = Math.max(2, Math.min(28, bw - 2 * Math.min(6, bw * 0.15))), x = P.l + i * bw + (bw - w) / 2, y = H - P.b - bh;
     const r = Math.min(4, w / 2, bh);
-    return (bh > 0 ? `<path class="mark" data-i="${i}" d="M${x},${H - P.b} V${y + r} q0,-${r} ${r},-${r} H${x + w - r} q${r},0 ${r},${r} V${H - P.b} Z"/>` : "") + `
-<rect data-i="${i}" x="${P.l + i * bw}" y="${P.t}" width="${bw}" height="${H - P.t - P.b}" fill="transparent"/>` +
+    return (bh > 0 ? `<path class="mark" data-i="${i}" d="M${x},${H - P.b} V${y + r} q0,-${r} ${r},-${r} H${x + w - r} q${r},0 ${r},${r} V${H - P.b} Z"/>` : "") +
+      `<rect data-i="${i}" x="${P.l + i * bw}" y="${P.t}" width="${bw}" height="${H - P.t - P.b}" fill="transparent"/>` +
       (i % step === 0 ? `<text class="ax" x="${P.l + i * bw + bw / 2}" y="${H - 6}" text-anchor="middle">${esc(d.x)}</text>` : "");
   }).join("")}</svg>`;
   $$("[data-i]", el).forEach((r) => { r.onmousemove = (e) => { showTip(e, data[+r.dataset.i].tip); $$(".mark", el).forEach((m) => m.classList.toggle("hl", m.dataset.i === r.dataset.i)); };
     r.onmouseleave = () => { hideTip(); $$(".mark", el).forEach((m) => m.classList.remove("hl")); }; });
 }
 function lineChart(el, data, o = {}) {
-  if (!data.length) { el.innerHTML = `<div class="empty">No data yet.</div>`; return; }
-  const W = 560, H = 200, P = { l: 34, r: 12, t: 10, b: 24 }, max = o.max || Math.max(...data.map((d) => d.v)), fmt = o.fmt || ((v) => v);
+  if (!data.length) { el.innerHTML = `<div class="empty">${t("No data yet.")}</div>`; return; }
+  const W = 560, H = 200, P = { l: 40, r: 12, t: 10, b: 24 }, max = o.max || Math.max(...data.map((d) => d.v)), fmt = o.fmt || ((v) => v);
   const X = (i) => P.l + (data.length === 1 ? (W - P.l - P.r) / 2 : (i / (data.length - 1)) * (W - P.l - P.r)), Y = (v) => H - P.b - (v / max) * (H - P.t - P.b);
   const step = Math.ceil(data.length / 8);
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}">${axes(W, H, P, max, fmt, data)}
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img">${axes(W, H, P, max, fmt)}
     <path class="line" d="${data.map((d, i) => (i ? "L" : "M") + X(i) + "," + Y(d.v)).join(" ")}"/>
     ${data.length <= 31 ? data.map((d, i) => `<circle class="dot" cx="${X(i)}" cy="${Y(d.v)}" r="4"/>`).join("") : ""}
     ${data.map((d, i) => (i % step === 0 ? `<text class="ax" x="${X(i)}" y="${H - 6}" text-anchor="middle">${esc(d.x)}</text>` : "")).join("")}
@@ -452,28 +606,27 @@ function lineChart(el, data, o = {}) {
   hit.onmouseleave = () => { xh.setAttribute("visibility", "hidden"); hideTip(); };
 }
 
-// ------------------------------------------------------------------ purchase orders
+// ------------------------------------------------------------------ master data
 async function viewPOs() {
   const [pos, vendors] = await Promise.all([api("/api/pos"), api("/api/vendors")]);
-  app.innerHTML = h`<h1>Master data</h1><p class="sub">Mirror of your ERP's vendor and PO tables. Invoices are checked against them: known vendor, IBAN on file (bank-detail fraud), PO exists and is open, amount within PO value.</p>
-    <div class="card" style="margin-bottom:16px"><h2>Vendors</h2><form id="vform" class="row" style="gap:8px;margin-bottom:12px">
-      <input name="name" placeholder="Vendor legal name" required><input name="vat_id" placeholder="VAT ID" style="max-width:170px">
-      <input name="iban" placeholder="IBAN on file" style="max-width:260px"><button class="primary">Add vendor</button></form>
-    ${vendors.length ? h`<table><thead><tr><th>Vendor</th><th>VAT ID</th><th>IBAN on file</th><th>Status</th><th></th></tr></thead><tbody>
+  app.innerHTML = h`<h1>${t("Master data")}</h1><p class="sub">${t("Your ERP's vendor and purchase-order data. Invoices are checked against it: known vendor, bank account on file, open purchase order, amount within the order.")}</p>
+    <div class="card" style="margin-bottom:18px"><h2>${t("Vendors")}</h2><form id="vform" class="row formrow">
+      <input name="name" placeholder="${t("Vendor legal name")}" aria-label="${t("Vendor legal name")}" required><input name="vat_id" placeholder="${t("VAT ID")}" aria-label="${t("VAT ID")}" style="max-width:180px">
+      <input name="iban" placeholder="${t("IBAN on file")}" aria-label="${t("IBAN on file")}" style="max-width:280px"><button class="primary">${t("Add vendor")}</button></form>
+    ${vendors.length ? h`<table><thead><tr><th>${t("Vendor")}</th><th>${t("VAT ID")}</th><th>${t("IBAN on file")}</th><th>${t("Status")}</th><th></th></tr></thead><tbody>
       ${vendors.map((v) => `<tr><td>${esc(v.name)}</td><td class="mono">${esc(v.vat_id || "")}</td><td class="mono">${esc(v.iban || "")}</td>
-        <td>${v.blocked ? '<span class="badge b-crit">Blocked</span>' : '<span class="badge b-good">Active</span>'}</td>
-        <td class="num"><button class="xbtn" data-vblock="${v.id}" data-b="${v.blocked ? 0 : 1}">${v.blocked ? "Unblock" : "Block"}</button> <button class="xbtn" data-vdel="${v.id}">Delete</button></td></tr>`).join("")}</tbody></table>
-      <p class="muted" style="font-size:12.5px;margin-bottom:0">Invoices from a blocked vendor, or paid to a blocked vendor's IBAN under any name, never go straight through.</p>`
-      : `<div class="empty">No vendors. Without a vendor master, vendor and IBAN checks are skipped.</div>`}</div>
-    <h2>Purchase orders</h2>
-    <div class="card"><form id="poform" class="row" style="gap:8px;margin-bottom:12px">
-      <input name="po_number" placeholder="PO number" required style="max-width:160px"><input name="vendor_name" placeholder="Vendor name" required>
-      <input name="amount_total" placeholder="Amount" type="number" step="0.01" required style="max-width:130px">
-      <select name="currency" style="max-width:90px"><option>EUR</option><option>USD</option><option>GBP</option><option>CHF</option></select>
-      <button class="primary">Add PO</button></form>
-    ${pos.length ? h`<table><thead><tr><th>PO number</th><th>Vendor</th><th class="num">Amount</th><th>Status</th><th></th></tr></thead><tbody>
-      ${pos.map((p) => `<tr><td class="mono">${esc(p.po_number)}</td><td>${esc(p.vendor_name)}</td><td class="num">${money(p.amount_total, p.currency)}</td><td>${p.status === "open" ? '<span class="badge b-good">Open</span>' : '<span class="badge b-mute">Closed</span>'}</td><td class="num"><button class="xbtn" data-del="${p.id}">Delete</button></td></tr>`).join("")}</tbody></table>`
-      : `<div class="empty">No POs. "Load sample documents" in the inbox seeds a few.</div>`}</div>`;
+        <td>${v.blocked ? `<span class="badge b-crit">${t("Blocked")}</span>` : `<span class="badge b-good">${t("Active")}</span>`}</td>
+        <td class="num nowrap"><button class="xbtn" data-vblock="${v.id}" data-b="${v.blocked ? 0 : 1}">${v.blocked ? t("Unblock") : t("Block")}</button> <button class="xbtn" data-vdel="${v.id}">${t("Delete")}</button></td></tr>`).join("")}</tbody></table>
+      <p class="muted small" style="margin-bottom:0">${t("Invoices from a blocked vendor, or paid to a blocked vendor's IBAN under any name, never go straight through.")}</p>`
+      : `<div class="empty">${t("No vendors yet. Without vendor data, vendor and bank-account checks are skipped.")}</div>`}</div>
+    <div class="card"><h2>${t("Purchase orders")}</h2><form id="poform" class="row formrow">
+      <input name="po_number" placeholder="${t("PO number")}" aria-label="${t("PO number")}" required style="max-width:170px"><input name="vendor_name" placeholder="${t("Vendor name")}" aria-label="${t("Vendor name")}" required>
+      <input name="amount_total" placeholder="${t("Amount")}" aria-label="${t("Amount")}" type="number" step="0.01" required style="max-width:140px">
+      <select name="currency" style="max-width:90px" aria-label="currency"><option>EUR</option><option>CHF</option><option>USD</option><option>GBP</option></select>
+      <button class="primary">${t("Add PO")}</button></form>
+    ${pos.length ? h`<table><thead><tr><th>${t("PO number")}</th><th>${t("Vendor")}</th><th class="num">${t("Amount")}</th><th>${t("Status")}</th><th></th></tr></thead><tbody>
+      ${pos.map((p) => `<tr><td class="mono">${esc(p.po_number)}</td><td>${esc(p.vendor_name)}</td><td class="num">${money(p.amount_total, p.currency)}</td><td>${p.status === "open" ? `<span class="badge b-good">${t("Open")}</span>` : `<span class="badge b-mute">${t("Closed")}</span>`}</td><td class="num"><button class="xbtn" data-del="${p.id}">${t("Delete")}</button></td></tr>`).join("")}</tbody></table>`
+      : `<div class="empty">${t("No purchase orders yet.")}</div>`}</div>`;
   $("#poform").onsubmit = async (e) => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); f.amount_total = Number(f.amount_total);
     try { await api("/api/pos", { method: "POST", body: f }); viewPOs(); } catch (er) { toast(er.message); } };
   $$("[data-del]").forEach((b) => (b.onclick = async () => { await api("/api/pos/" + b.dataset.del, { method: "DELETE" }); viewPOs(); }));
@@ -484,22 +637,19 @@ async function viewPOs() {
 
 // ------------------------------------------------------------------ payments (cash-aware payment plan)
 const isoToday = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
-const dayName = (iso) => new Date(iso + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
 function payState() {
   let st; try { st = JSON.parse(localStorageGet("payplan") || "{}"); } catch { st = {}; }
   return { start: "", horizon_days: 14, cash: {}, priority: [], ...st };
 }
-const PAY_STATUS = { pay_today: ["b-good", "Pay today"], scheduled: ["b-good", "On time"], late: ["b-warn", "Late"],
-  unfunded: ["b-crit", "Unfunded"], later: ["b-mute", "Later"] };
+const PAY_STATUS = { pay_today: ["b-good", "Pay today"], scheduled: ["b-good", "On time"], late: ["b-warn", "Late"], unfunded: ["b-crit", "Unfunded"], later: ["b-mute", "Later"] };
 let PAY = null, payTimer = null;
 
 async function viewPayments() {
   PAY = payState();
   app.innerHTML = h`
-    <div class="row" style="margin-bottom:14px"><div><h1>Payments</h1>
-      <p class="sub" style="margin:0">Approved, unpaid invoices scheduled against the cash you have. Change a cash assumption and the plan updates.</p></div><div class="spacer"></div>
-      <label class="row" style="gap:6px;font-size:13px">Plan from <input type="date" id="pstart" value="${PAY.start || isoToday()}" style="width:auto"></label>
-      <div class="chips" id="phorizon">${[7, 14, 30].map((d) => `<span class="chip ${d === PAY.horizon_days ? "on" : ""}" data-d="${d}">${d} days</span>`).join("")}</div></div>
+    <div class="pagehead"><div><h1>${t("Payments")}</h1><p class="sub">${t("Approved, unpaid invoices planned against the cash you have. Change an assumption and the plan updates.")}</p></div>
+      <div class="row" style="gap:10px"><label class="inl">${t("Plan from")} <input type="date" id="pstart" value="${PAY.start || isoToday()}" style="width:auto"></label>
+      <div class="chips" id="phorizon">${[7, 14, 30].map((d) => `<button class="chip ${d === PAY.horizon_days ? "on" : ""}" data-d="${d}">${t("{d} days", { d })}</button>`).join("")}</div></div></div>
     <div id="pcur"></div><div id="punplanned"></div>`;
   $("#pstart").onchange = (e) => { PAY.start = e.target.value === isoToday() ? "" : e.target.value; replan(); };
   $("#phorizon").onclick = (e) => { const c = e.target.closest("[data-d]"); if (!c) return; PAY.horizon_days = +c.dataset.d;
@@ -520,24 +670,24 @@ function replan(now) {
 function renderPlan(p) {
   const curs = Object.keys(p.currencies);
   const box = $("#pcur"); if (!box) return;
-  if (!curs.length) box.innerHTML = `<div class="card empty">No approved, unpaid invoices with a due date. Approve some invoices in the review queue first.</div>`;
+  if (!curs.length) box.innerHTML = `<div class="card empty">${t("No approved, unpaid invoices with a due date yet.")}</div>`;
   for (const c of curs) {
     PAY.cash[c] ||= { opening: 0, inflows: [] };
     let card = $(`[data-cur="${c}"]`, box);
     if (!card) { // inputs are rendered once so typing keeps focus; results re-render on every plan
       card = document.createElement("div"); card.className = "card paycard"; card.dataset.cur = c; box.appendChild(card);
-      card.innerHTML = `<div class="paygrid"><div class="cashin"><h2>${esc(c)} cash</h2>
-        <label>Available today<input class="num" data-k="opening" type="number" step="0.01" value="${esc(PAY.cash[c].opening)}"></label>
-        <div class="section-title" style="margin-top:12px">Expected inflows</div><div data-inflows></div>
-        <button data-addin style="padding:3px 10px;font-size:12.5px;margin-top:6px">+ Add inflow</button></div><div data-res></div></div>`;
+      card.innerHTML = `<div class="paygrid"><div class="cashin"><h2>${t("{c} cash", { c: esc(c) })}</h2>
+        <label>${t("Available today")}<input class="num" data-k="opening" type="number" step="0.01" value="${esc(PAY.cash[c].opening)}"></label>
+        <div class="section-title" style="margin-top:14px">${t("Expected inflows")}</div><div data-inflows></div>
+        <button data-addin class="small-btn">${t("+ Add inflow")}</button></div><div data-res></div></div>`;
       const renderIn = () => { $("[data-inflows]", card).innerHTML = PAY.cash[c].inflows.map((i, n) => `<div class="row inflow" style="gap:6px">
-        <input type="date" data-i="${n}" data-f="date" value="${esc(i.date || "")}"><input class="num" type="number" step="0.01" placeholder="amount" data-i="${n}" data-f="amount" value="${esc(i.amount ?? "")}">
-        <button class="xbtn" data-rm="${n}" title="remove">✕</button></div>`).join("") || `<div class="muted" style="font-size:12.5px">None. Add confirmed incoming payments by date.</div>`; };
+        <input type="date" data-i="${n}" data-f="date" value="${esc(i.date || "")}"><input class="num" type="number" step="0.01" placeholder="${t("amount")}" data-i="${n}" data-f="amount" value="${esc(i.amount ?? "")}">
+        <button class="xbtn" data-rm="${n}" title="${t("remove")}" aria-label="${t("remove")}">✕</button></div>`).join("") || `<div class="muted small">${t("None yet. Add confirmed incoming payments.")}</div>`; };
       renderIn();
       card.addEventListener("input", (e) => {
-        const t = e.target;
-        if (t.dataset.k === "opening") PAY.cash[c].opening = t.value;
-        else if (t.dataset.f) PAY.cash[c].inflows[+t.dataset.i][t.dataset.f] = t.value;
+        const x = e.target;
+        if (x.dataset.k === "opening") PAY.cash[c].opening = x.value;
+        else if (x.dataset.f) PAY.cash[c].inflows[+x.dataset.i][x.dataset.f] = x.value;
         else return;
         replan();
       });
@@ -549,44 +699,44 @@ function renderPlan(p) {
     renderCurrency(card, c, p.currencies[c]);
   }
   $$("[data-cur]", box).forEach((el) => { if (!curs.includes(el.dataset.cur)) el.remove(); });
-  $("#punplanned").innerHTML = p.unplanned.length ? h`<div class="card" style="margin-top:16px"><h2>Not in the plan (${p.unplanned.length})</h2><table><tbody>
+  $("#punplanned").innerHTML = p.unplanned.length ? h`<div class="card" style="margin-top:16px"><h2>${t("Not in the plan ({n})", { n: p.unplanned.length })}</h2><table><tbody>
     ${p.unplanned.map((u) => `<tr class="click" data-doc="${u.id}"><td class="muted">#${u.id}</td><td>${esc(u.vendor || "")}</td><td class="mono">${esc(u.number || "")}</td>
-      <td class="num">${money(u.amount, u.currency)}</td><td class="muted">${esc(u.reason)}</td></tr>`).join("")}</tbody></table></div>` : "";
+      <td class="num">${money(u.amount, u.currency)}</td><td class="muted">${esc(tNote(u.reason))}</td></tr>`).join("")}</tbody></table></div>` : "";
   $$("#punplanned [data-doc]").forEach((tr) => (tr.onclick = () => (location.hash = "#/review/" + tr.dataset.doc)));
 }
 function renderCurrency(card, c, r) {
-  const s = r.summary, res = $("[data-res]", card);
-  const sh = r.first_shortfall;
+  const s = r.summary, res = $("[data-res]", card), sh = r.first_shortfall;
   const banner = sh
-    ? `<div class="banner warn"><b>${money(sh.amount, c)} short on ${dayName(sh.date)}</b> · ${s.late} late, ${s.unfunded} unfunded.
-        ${r.extra_cash_needed > 0 ? `Find <b>${money(r.extra_cash_needed, c)}</b> by ${dayName(sh.date)} to pay every invoice on time.` : ""}</div>`
+    ? `<div class="banner warn"><b>${t("{a} short on {d}", { a: money(sh.amount, c), d: dayName(sh.date) })}</b> · ${t("{l} late, {u} unfunded.", { l: s.late, u: s.unfunded })}
+        ${r.extra_cash_needed > 0 ? t("Find {a} by {d} to pay every invoice on time.", { a: `<b>${money(r.extra_cash_needed, c)}</b>`, d: dayName(sh.date) }) : ""}</div>`
     : s.invoices
-      ? `<div class="banner ok"><b>All ${s.invoices} invoice(s) due in the window are funded on time.</b>${s.later ? ` ${s.later} more fall due later.` : ""}</div>`
-      : `<div class="banner ok"><b>Nothing falls due in the next ${r.daily.length} days.</b>${s.later ? ` ${s.later} invoice(s) fall due later: widen the window to plan them.` : ""}</div>`;
+      ? `<div class="banner ok"><b>${t("All {n} invoice(s) due in this period can be paid on time.", { n: s.invoices })}</b>${s.later ? " " + t("{n} more fall due later.", { n: s.later }) : ""}</div>`
+      : `<div class="banner ok"><b>${t("Nothing falls due in the next {n} days.", { n: r.daily.length })}</b>${s.later ? " " + t("{n} more fall due later.", { n: s.later }) : ""}</div>`;
   const today = r.rows.filter((x) => x.status === "pay_today");
+  const hasCash = s.invoices && r.daily.some((d) => d.balance > 0);  // an all-zero chart says nothing
   res.innerHTML = h`${banner}
-    <div class="row" style="gap:18px;margin:10px 0 4px;font-size:13px;flex-wrap:wrap">
-      <span>Due in window <b>${money(s.due_in_window, c)}</b></span><span>Pay today <b>${money(s.pay_today, c)}</b></span>
-      <span class="spacer"></span>${today.length ? `<button class="primary" data-paytoday>Mark today's ${today.length} payment(s) as paid</button>` : ""}</div>
-    ${s.invoices ? `<div class="chart paychart" data-chart title="cash balance per day after planned payments"></div>` : ""}
-    <table><thead><tr><th title="pay this supplier first">★</th><th>Vendor</th><th>Invoice</th><th>Due</th><th class="num">Amount</th><th>Pay on</th><th>Status</th><th></th></tr></thead><tbody>
+    <div class="row" style="gap:20px;margin:12px 0 6px;flex-wrap:wrap">
+      <span>${t("Due in this period")} <b>${money(s.due_in_window, c)}</b></span><span>${t("Pay today")} <b>${money(s.pay_today, c)}</b></span>
+      <span class="spacer"></span>${today.length ? `<button class="primary" data-paytoday>${t("Mark today's {n} payment(s) as paid", { n: today.length })}</button>` : ""}</div>
+    ${hasCash ? `<div class="chart paychart" data-chart></div>` : ""}
+    <table><thead><tr><th title="${t("pay this supplier first")}">★</th><th>${t("Vendor")}</th><th>${t("Invoice")}</th><th>${t("Due")}</th><th class="num">${t("Amount")}</th><th>${t("Pay on")}</th><th>${t("Status")}</th><th></th></tr></thead><tbody>
       ${r.rows.map((x) => { const [cls, lab] = PAY_STATUS[x.status] || ["b-mute", x.status]; return `<tr class="click" data-doc="${x.id}">
-        <td><button class="star ${x.priority ? "on" : ""}" data-prio="${x.id}" title="${x.priority ? "remove priority" : "pay this supplier first"}">${x.priority ? "★" : "☆"}</button></td>
+        <td><button class="star ${x.priority ? "on" : ""}" data-prio="${x.id}" title="${t("pay this supplier first")}" aria-pressed="${!!x.priority}">${x.priority ? "★" : "☆"}</button></td>
         <td class="truncate" style="max-width:220px">${esc(x.vendor || "")}</td><td class="mono">${esc(x.number || "")}</td>
-        <td>${x.due ? dayName(x.due) : "—"}${x.overdue_days ? ` <span class="badge b-crit">${x.overdue_days} d overdue</span>` : ""}</td>
-        <td class="num">${money(x.amount)}</td><td>${x.pay_on ? dayName(x.pay_on) : "—"}</td>
-        <td><span class="badge ${cls}">${lab}</span></td><td class="muted" style="font-size:12.5px">${esc(x.note)}</td></tr>`; }).join("")}</tbody></table>`;
-  if (s.invoices) barChart($("[data-chart]", res), r.daily.map((d) => ({ x: d.date.slice(5), v: Math.max(0, d.balance),
-    tip: `${d.date}: balance ${money(d.balance, c)} · in ${money(d.inflow)} · paid ${money(d.payments)}${d.shortfall ? ` · short ${money(d.shortfall)}` : ""}` })),
-    { fmt: (v) => v >= 1000 ? Math.round(v / 1000) + "k" : Math.round(v) });
+        <td class="nowrap">${x.due ? dayName(x.due) : "—"}${x.overdue_days ? ` <span class="badge b-crit">${t("{n} days overdue", { n: x.overdue_days })}</span>` : ""}</td>
+        <td class="num">${money(x.amount, c)}</td><td class="nowrap">${x.pay_on ? dayName(x.pay_on) : "—"}</td>
+        <td><span class="badge ${cls}">${t(lab)}</span></td><td class="muted small">${esc(tNote(x.note))}</td></tr>`; }).join("")}</tbody></table>`;
+  if (hasCash) barChart($("[data-chart]", res), r.daily.map((d) => ({ x: new Date(d.date + "T12:00:00").toLocaleDateString(LOC(), { day: "2-digit", month: "2-digit" }), v: Math.max(0, d.balance),
+    tip: `${dayName(d.date)}: ${money(d.balance, c)}${d.shortfall ? " · −" + money(d.shortfall, c) : ""}` })),
+    { fmt: (v) => (v >= 1000 ? num(v / 1000, v % 1000 ? 1 : 0) + "k" : num(v)) });
   $$("[data-doc]", res).forEach((tr) => (tr.onclick = (e) => { if (!e.target.closest("button")) location.hash = "#/review/" + tr.dataset.doc; }));
   $$("[data-prio]", res).forEach((b) => (b.onclick = () => { const id = +b.dataset.prio;
     PAY.priority = PAY.priority.includes(id) ? PAY.priority.filter((x) => x !== id) : [...PAY.priority, id]; replan(true); }));
   const pt = $("[data-paytoday]", res);
   if (pt) pt.onclick = async () => {
-    if (!confirm(`Mark ${today.length} invoice(s), ${money(s.pay_today, c)}, as paid today? They leave the plan and are logged in the audit trail.`)) return;
+    if (!confirm(t("Mark {n} invoice(s), {a}, as paid today? They leave the plan and are recorded in the audit log.", { n: today.length, a: money(s.pay_today, c) }))) return;
     await api("/api/payments/mark-paid", { method: "POST", body: { ids: today.map((x) => x.id), paid_on: PAY.start || isoToday(), reviewer: localStorageGet("reviewer") || "reviewer" } });
-    toast(`${today.length} payment(s) marked as paid`); replan(true);
+    toast(t("{n} payment(s) marked as paid", { n: today.length })); replan(true);
   };
 }
 
@@ -596,13 +746,13 @@ async function viewAudit() {
   const ev = await api("/api/events?limit=500" + (auditFilter ? "&action=" + auditFilter : ""));
   const filters = [["", "All"], ["approved,rejected", "Reviews"], ["processed,failed", "Processing"], ["paid,unpaid", "Payments"],
     ["vendor_blocked,vendor_unblocked", "Vendor changes"], ["received,deleted", "Intake"]];
-  app.innerHTML = h`<h1>Audit log</h1><p class="sub">Append-only: every document received, decision taken, correction made and payment marked, with who and when.</p>
-    <div class="card"><div class="chips" style="margin-bottom:10px">${filters.map(([v, l]) => `<span class="chip ${v === auditFilter ? "on" : ""}" data-v="${v}">${l}</span>`).join("")}</div>
-    ${ev.length ? h`<table><thead><tr><th>When</th><th>Doc</th><th>Event</th><th>By</th><th>Detail</th></tr></thead><tbody>
-      ${ev.map((e) => `<tr class="${e.document_id ? "click" : ""}" data-doc="${e.document_id ?? ""}"><td class="muted" style="white-space:nowrap">${esc(new Date(e.at).toLocaleString())}</td>
-        <td class="muted">${e.document_id ? "#" + e.document_id : ""}</td><td style="white-space:nowrap"><b>${esc(ACTION_LABEL[e.action] || e.action)}</b></td>
-        <td>${esc(e.actor)}</td><td class="muted" style="font-size:12.5px">${esc(e.detail || "")}</td></tr>`).join("")}</tbody></table>`
-      : `<div class="empty">No events yet.</div>`}</div>`;
+  app.innerHTML = h`<h1>${t("Audit log")}</h1><p class="sub">${t("Every document received, decision taken, correction made and payment marked, with who and when. Entries are never changed.")}</p>
+    <div class="card"><div class="chips" style="margin-bottom:12px">${filters.map(([v, l]) => `<button class="chip ${v === auditFilter ? "on" : ""}" data-v="${v}">${t(l)}</button>`).join("")}</div>
+    ${ev.length ? h`<table><thead><tr><th>${t("When")}</th><th>${t("Document")}</th><th>${t("Event")}</th><th>${t("By")}</th><th>${t("Details")}</th></tr></thead><tbody>
+      ${ev.map((e) => `<tr class="${e.document_id ? "click" : ""}" data-doc="${e.document_id ?? ""}"><td class="muted nowrap">${esc(fmtDateTime(e.at))}</td>
+        <td class="muted">${e.document_id ? "#" + e.document_id : ""}</td><td class="nowrap"><b>${esc(actionLabel(e.action))}</b></td>
+        <td>${esc(e.actor)}</td><td class="muted small">${esc(e.detail || "")}</td></tr>`).join("")}</tbody></table>`
+      : `<div class="empty">${t("No events yet.")}</div>`}</div>`;
   $$(".chips .chip", app).forEach((c) => (c.onclick = () => { auditFilter = c.dataset.v; viewAudit(); }));
   $$("tr[data-doc]", app).forEach((tr) => { if (tr.dataset.doc) tr.onclick = () => (location.hash = "#/review/" + tr.dataset.doc); });
 }
@@ -611,40 +761,38 @@ async function viewAudit() {
 async function viewSettings() {
   CONFIG = await api("/api/config");
   const c = CONFIG, origin = location.origin;
-  app.innerHTML = h`<h1>Integrations</h1><p class="sub">How documents get in, how data gets out to your ERP, and how the model improves.</p>
-  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(460px,1fr))">
-    <div class="card"><h2>Pipeline</h2><div class="kv">
-      <div>Provider</div><div class="mono">${esc(c.provider)}</div>
-      <div>Model cascade</div><div>${c.tiers.map((t, i) => `<div class="mono">${i + 1}. ${esc(t.name)} — ${esc(t.model)} <span class="muted">${esc(t.base_url)}</span></div>`).join("")}</div>
-      <div>Classifier</div><div class="mono">${esc(c.classifier)}</div>
-      <div>Auto-approve threshold</div><div>${c.auto_approve_threshold}</div>
-      <div>QA audit rate</div><div>${pct(c.audit_rate, 0)} of auto-approved docs</div>
-      <div>Queue</div><div>${esc(c.queue)}${c.queue_depth != null ? ` · ${c.queue_depth} waiting` : ""}</div>
-      <div>Budget (this month)</div><div>${usd(c.month_spend_usd)} of ${usd(c.monthly_budget_usd)}</div>
-      <div>API access</div><div>${c.auth ? '<span class="badge b-good">API key required</span>' : '<span class="badge b-warn">open: set DOCFLOW_API_KEY before exposing it</span>'}</div>
-      <div>Grounding guard</div><div>${c.require_grounding ? "on: documents with no text layer or OCR always go to review" : '<span class="badge b-warn">off</span>'}</div>
-      <div>Reviewer name</div><div><input id="rev" value="${esc(localStorageGet("reviewer") || "")}" placeholder="shown on approvals" style="max-width:220px"></div></div>
-      <p class="muted" style="font-size:12.5px">Configured with <span class="mono">DOCFLOW_*</span> environment variables — see <span class="mono">.env.example</span>.</p></div>
-    <div class="card"><h2>Get data into your ERP</h2>
-      <p>Push: ${c.webhook ? '<span class="badge b-good">webhook configured</span>' : '<span class="badge b-mute">no webhook</span>'} — every approved document is POSTed as JSON, HMAC-signed.</p>
-      <p>Pull (batch import):</p><div class="row" style="gap:8px;flex-wrap:wrap">
-        <a class="btn" href="/api/export.csv?doc_type=invoice">Invoices CSV</a><a class="btn" href="/api/export.csv?doc_type=receipt">Receipts CSV</a>
-        <a class="btn" href="/api/export.json" target="_blank">All approved (JSON)</a><a class="btn" href="/docs" target="_blank">API docs</a></div>
-      <pre class="code">curl ${c.auth ? '-H "X-API-Key: $DOCFLOW_API_KEY" ' : ""}-F "files=@invoice.pdf" ${origin}/api/documents
-curl "${origin}/api/export.json?since=2026-01-01T00:00:00"</pre></div>
-    <div class="card"><h2>Learning loop</h2>
-      <p>Every field a reviewer corrects is stored as labelled data. Export it to fine-tune a small VLM monthly; the eval gate promotes it only if it beats the current model.</p>
-      <div class="row" style="gap:8px"><a class="btn" href="/api/training/export.jsonl" target="_blank">Download corrections (JSONL)</a></div>
-      <pre class="code">uv run docflow-train data/train_2026_11
-uv run --group train python scripts/finetune_qwen_vl.py data/train_2026_11
-uv run python eval/run_eval.py --dataset jsonl:data/train_2026_11/val.jsonl --systems vlm</pre></div>
-    <div class="card"><h2>Email intake</h2><p>Point vendors (or a forwarding rule) at a dedicated mailbox. Attachments become documents.</p>
+  app.innerHTML = h`<h1>${t("Settings")}</h1><p class="sub">${t("How documents come in, how data reaches your ERP, and how the system learns.")}</p>
+  <div class="grid settings">
+    <div class="card"><h2>${t("Your name")}</h2><input id="rev" value="${esc(localStorageGet("reviewer") || "")}" placeholder="${t("shown on approvals")}" aria-label="${t("Your name")}" style="max-width:280px">
+      <h2 style="margin-top:20px">${t("Pipeline")}</h2><div class="kv">
+      <div>${t("Provider")}</div><div class="mono">${esc(c.provider)}</div>
+      <div>${t("Model cascade")}</div><div>${c.tiers.map((x, i) => `<div class="mono">${i + 1}. ${esc(x.model)}</div>`).join("")}</div>
+      <div>${t("Auto-approve threshold")}</div><div>${pct(c.auto_approve_threshold, 0)}</div>
+      <div>${t("Random QA sample")}</div><div>${t("{p} of automatically approved documents", { p: pct(c.audit_rate, 0) })}</div>
+      <div>${t("Budget this month")}</div><div>${usd(c.month_spend_usd)} / ${usd(c.monthly_budget_usd)}</div>
+      <div>${t("API access")}</div><div>${c.auth ? `<span class="badge b-good">${t("API key required")}</span>` : `<span class="badge b-warn">${t("open: set DOCFLOW_API_KEY before going live")}</span>`}</div>
+      <div>${t("Grounding guard")}</div><div>${c.require_grounding ? t("on") : `<span class="badge b-warn">${t("off")}</span>`}</div></div>
+      <p class="muted small">${t("Settings come from DOCFLOW_* environment variables: see .env.example.")}</p></div>
+    <div class="card"><h2>${t("Get data into your ERP")}</h2>
+      <p>${t("Every approved document is sent to your webhook as signed JSON.")} ${c.webhook ? `<span class="badge b-good">${t("webhook configured")}</span>` : `<span class="badge b-mute">${t("no webhook")}</span>`}</p>
+      <div class="section-title">${t("Batch export")}</div><div class="row" style="gap:8px;flex-wrap:wrap">
+        <a class="btn" href="/api/export.csv?doc_type=invoice">${t("Invoices CSV")}</a><a class="btn" href="/api/export.csv?doc_type=receipt">${t("Receipts CSV")}</a>
+        <a class="btn" href="/api/export.json" target="_blank">${t("All approved (JSON)")}</a><a class="btn" href="/docs" target="_blank">${t("API documentation")}</a></div>
+      <pre class="code">curl ${c.auth ? '-H "X-API-Key: $DOCFLOW_API_KEY" ' : ""}-F "files=@invoice.pdf" ${origin}/api/documents</pre>
+      <h2 style="margin-top:20px">${t("E-invoices")}</h2><p>${t("XRechnung and ZUGFeRD / Factur-X are read straight from their XML: exact data, no AI, no cost. Approved invoices can be downloaded as XRechnung.")}</p></div>
+    <div class="card"><h2>${t("Email intake")}</h2><p>${t("Point vendors (or a forwarding rule) at a dedicated mailbox. Attachments become documents.")}</p>
       <pre class="code">DOCFLOW_IMAP_HOST=imap.example.com
 DOCFLOW_IMAP_USER=invoices@example.com
 DOCFLOW_IMAP_PASSWORD=…
 uv run docflow-email</pre></div>
+    <div class="card"><h2>${t("Learning loop")}</h2><p>${t("Every correction is stored as training data. Export it to fine-tune a smaller model; it is only used if it beats the current one.")}</p>
+      <a class="btn" href="/api/training/export.jsonl" target="_blank">${t("Download corrections (JSONL)")}</a>
+      <pre class="code">uv run docflow-train data/train_2026_11
+uv run --group train python scripts/finetune_qwen_vl.py data/train_2026_11
+uv run python eval/run_eval.py --dataset jsonl:data/train_2026_11/val.jsonl --systems vlm</pre></div>
   </div>`;
   $("#rev").onchange = (e) => localStorageSet("reviewer", e.target.value);
 }
 
+renderChrome();
 route();

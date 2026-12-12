@@ -7,6 +7,8 @@ Systems
 
 Datasets
   synthetic[:N]     generated invoices with exact ground truth (PDF + phone-photo mix)
+  damaged[:N]       the same invoices as damaged paper scans (stains, folds, fading, specks,
+                    torn corner, water, tilt). Compare DOCFLOW_ENHANCE_PAGES=true vs false.
   dir:PATH          your own files with <file>.json ground truth in docflow schema
   sroie:PATH        ICDAR-2019 SROIE task-3 layout (PATH/img/*.jpg + PATH/key/*.txt)
   cord[:N]          naver-clova-ix/cord-v2 test split from Hugging Face (`uv sync --group eval`)
@@ -45,7 +47,14 @@ from rapidfuzz import fuzz  # noqa: E402
 
 from docflow.config import ModelTier, get_settings  # noqa: E402
 from docflow.intake import guess_mime, to_pages  # noqa: E402
-from docflow.ocr import date_candidates, norm_text, ocr_available, ocr_words, parse_amount, words_to_text  # noqa: E402
+from docflow.ocr import (  # noqa: E402
+    date_candidates,
+    norm_text,
+    ocr_available,
+    ocr_words_robust,
+    parse_amount,
+    words_to_text,
+)
 from docflow.pipeline import field_kind, route, score_fields  # noqa: E402
 from docflow.providers import OCRProvider, OpenAIProvider  # noqa: E402
 from docflow.schemas import CRITICAL, REGISTRY  # noqa: E402
@@ -53,13 +62,13 @@ from docflow.validation import errors, validate  # noqa: E402
 
 
 # ------------------------------------------------------------------ datasets
-def ds_synthetic(n, photos=0.5, seed=7):
+def ds_synthetic(n, photos=0.5, seed=7, damaged=0.0):
     from docflow.synth import generate, vendor_master
 
     Lookup.master = vendor_master()
 
-    out = Path(get_settings().data_dir) / f"synth_{n}_{seed}"
-    man = generate(out, n, photos, seed=seed, po_numbers=None)
+    out = Path(get_settings().data_dir) / (f"synth_{n}_{seed}" + ("_damaged" if damaged else ""))
+    man = generate(out, n, photos, seed=seed, po_numbers=None, damaged_frac=damaged)
     for m in man:
         yield m["file"], (out / m["file"]).read_bytes(), "invoice", m["gt"], m["kind"]
 
@@ -164,6 +173,8 @@ def load_dataset_spec(spec):
     kind, _, arg = spec.partition(":")
     if kind == "synthetic":
         return ds_synthetic(int(arg or 40))
+    if kind == "damaged":
+        return ds_synthetic(int(arg or 40), photos=0.0, damaged=1.0)
     if kind == "dir":
         return ds_dir(arg)
     if kind == "sroie":
@@ -233,7 +244,7 @@ def run_system(provider, doc_type, pages, words, text):
         cost += res.cost_usd
         tin += res.tokens_in
         tout += res.tokens_out
-        checks = validate(doc_type, res.data, Lookup())
+        checks = validate(doc_type, res.data, Lookup(), page_text=text)
         conf, _ = score_fields(res.data, res.field_conf, provider.prior_confidence(), words, checks, text)
         status, reasons = route(doc_type, 1.0, checks, conf)
         cand = (len(errors(checks)), len(reasons), res.data, status, reasons)
@@ -280,7 +291,10 @@ def main():
     args = ap.parse_args()
 
     if not ocr_available():
-        print("warning: tesseract not found; grounding/highlighting disabled, baseline unavailable", file=sys.stderr)
+        if "baseline" in args.systems.split(","):
+            sys.exit("error: the baseline system needs Tesseract, which was not found. Install it, open a new "
+                     "terminal (or set DOCFLOW_TESSERACT_CMD to tesseract.exe) and run again.")
+        print("warning: tesseract not found; grounding/highlighting disabled", file=sys.stderr)
     systems = make_systems(args.systems.split(","), args)
     docs = list(load_dataset_spec(args.dataset))
     if args.limit:
@@ -292,7 +306,7 @@ def main():
     for i, (fn, data, doc_type, gt, kind) in enumerate(docs):
         t0 = time.perf_counter()
         pages = to_pages(data, guess_mime(fn, data))
-        words = [ocr_words(p) for p in pages]
+        words = [ocr_words_robust(p, get_settings().enhance_pages)[0] for p in pages]
         text = "\n\n".join(words_to_text(w) for w in words)
         ocr_ms = (time.perf_counter() - t0) * 1000
         for name, prov in systems.items():

@@ -67,6 +67,10 @@ class Settings(BaseSettings):
     # Without a PDF text layer or OCR, a value the model invented is indistinguishable from one
     # it read, so by default such documents always go to review.
     require_grounding: bool = True
+    # Damaged documents: straighten tilted scans/photos at intake, and when a page reads
+    # poorly, retry OCR (and payment-QR decoding) on cleaned-up copies of it.
+    deskew: bool = True
+    enhance_pages: bool = True
     # Fraction of auto-approved docs randomly sent to review anyway. This is how you
     # *measure* straight-through precision in production instead of assuming it.
     audit_rate: float = 0.03

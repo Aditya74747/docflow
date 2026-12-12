@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.3.0 (2026-12-12)
+
+### Added
+- **E-invoices: XRechnung, ZUGFeRD / Factur-X, Peppol UBL** (`einvoice.py`). German businesses must accept e-invoices since 1 January 2025. Bare XML files (UBL or CII syntax) and PDFs with embedded XML are read straight from the XML: exact values, no model call, no cost. XML-only invoices get a readable page for the review screen. For ZUGFeRD / Factur-X, the new `einvoice_mismatch` check compares the XML with the visible PDF (invoice number, total, IBAN), because a PDF that shows one IBAN while its XML pays another is a known fraud pattern. Approved invoices can be downloaded as XRechnung 3.0 UBL (`GET /api/documents/{id}/xrechnung.xml`). XML with DOCTYPE or entity declarations is refused.
+- **Guard against manipulated documents** (`guard.py`). New checks `injection` (text addressed to the AI or asking to skip checks, in English, German, French and Italian), `bank_change` (the invoice announces new bank details) and `hidden_text` (PDF text that is not visible on the page: white, invisible render mode or microscopic, confirmed against the rendered page so white text on a dark banner is not flagged). Hidden words are kept away from the model and from grounding. The extraction prompts now say that the document is data, never instructions.
+- **Plain-language rulebook** (`rules.py`, `GET /api/rules`). Every check and routing reason has a short title and a concrete next step in English and German, and a severity: *stop* (fraud or payment safety) or *check*. The review screen shows "What needs your attention" instead of the technical routing string; the inbox and dashboard use the same titles.
+- **German user interface.** Every screen in German and English (switch in the top bar; defaults to the browser language), with numbers, amounts and dates in the chosen locale. German dates can be typed as `17.08.2026`.
+- **Damaged documents** (`enhance.py`). Tilted scans and photos are straightened at intake. When OCR reads a page poorly, it retries on cleaned copies (stain, shadow and fold removal, contrast stretch, despeckle, local threshold, 2x) and keeps the best reading; on pages with detected damage, words that only the cleaned copy finds (a faded footer, a line under a stain) are merged in. Payment-QR decoding retries the same way. Truncated images are salvaged, a broken PDF page is skipped instead of failing the file, and a model tier that crashes on a garbled page falls through to the next tier. The audit log names the damage found. Settings `DOCFLOW_DESKEW` and `DOCFLOW_ENHANCE_PAGES`.
+- New check `payment_term`: more than a year between invoice date and due date means one of the dates is misread (found by the eval: a blurred "2025" read as "2020").
+- New check `iban_not_extracted`: the page shows an IBAN (or the payment QR carries one) but none was extracted. Bank details must never be dropped silently.
+- `synth.damage()` simulates paper damage (stain, crease, fade, specks, torn corner, water, tilt). `eval/run_eval.py --dataset damaged:N` benchmarks it; `docflow seed` includes a few damaged scans.
+- Tesseract is found in its standard install folders when it is not on `PATH` (or via `DOCFLOW_TESSERACT_CMD`), and only installed language packs are requested.
+
+### Changed
+- UI: calmer layout with larger type, sentence-case table headers, the cost column removed from the inbox, technical detail behind "Technical detail" / "Details", an e-invoice badge, and an empty cash chart hidden in the payment plan.
+- `.gitignore` also covers secrets (`.env.*`, keys), AI-assistant and editor context files, build output, coverage and logs.
+
+### Fixed
+- Baseline extractor: the tax label `ust` matched inside words such as "Industrial", while German "Umsatzsteuer" was not recognised at all; labels now match whole words. A VAT ID such as `NL123456789B01` was taken for an IBAN; candidates are now chosen by an `IBAN` label and the mod-97 checksum, and an OCR-misread IBAN is kept (so it fails the checksum and goes to review) instead of dropped.
+- Baseline extractor: no due date was found when OCR dropped the umlaut ("Fallig am"), which also hid an implausible payment term.
+- A crashed Tesseract process failed the whole eval run; OCR now retries once and then skips only that page.
+- `pypdfium2` 5.15.1 was yanked upstream (objects not closed on interpreter exit); now 5.15.2.
+- `eval/run_eval.py` printed a report full of zeros when Tesseract was missing; it now stops with an explanation.
+
 ## 0.2.0 (2026-12-11)
 
 ### Added

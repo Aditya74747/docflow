@@ -10,19 +10,19 @@
 <body>
 <header class="topbar">
   <a class="brand" href="#/inbox"><span class="logo">D</span> Docflow</a>
-  <nav>
-    <a href="#/inbox" data-nav="inbox">Inbox</a>
-    <a href="#/review" data-nav="review">Review <span id="review-count" class="count" hidden></span></a>
-    <a href="#/payments" data-nav="payments">Payments</a>
-    <a href="#/dashboard" data-nav="dashboard">Dashboard</a>
-    <a href="#/pos" data-nav="pos">Master data</a>
-    <a href="#/audit" data-nav="audit">Audit log</a>
-    <a href="#/settings" data-nav="settings">Integrations</a>
+  <nav aria-label="main">
+    <a href="#/inbox" data-nav="inbox"><span data-i18n="Inbox">Inbox</span></a>
+    <a href="#/review" data-nav="review"><span data-i18n="Review">Review</span> <span id="review-count" class="count" hidden></span></a>
+    <a href="#/payments" data-nav="payments"><span data-i18n="Payments">Payments</span></a>
+    <a href="#/dashboard" data-nav="dashboard"><span data-i18n="Dashboard">Dashboard</span></a>
+    <a href="#/pos" data-nav="pos"><span data-i18n="Master data">Master data</span></a>
+    <a href="#/audit" data-nav="audit"><span data-i18n="Audit log">Audit log</span></a>
+    <a href="#/settings" data-nav="settings"><span data-i18n="Settings">Settings</span></a>
   </nav>
   <div class="top-meta" id="top-meta"></div>
 </header>
 <main id="app"></main>
-<div id="toast" class="toast" hidden></div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="/app.js"></script>
 </body>
 </html>

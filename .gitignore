@@ -1,6 +1,11 @@
-# environments
+# environments and secrets (.env.example stays tracked)
 .venv/
+venv/
 .env
+.env.*
+!.env.example
+*.pem
+*.key
 __pycache__/
 *.pyc
 
@@ -18,3 +23,31 @@ dump.rdb
 .vscode/
 .DS_Store
 Thumbs.db
+
+# AI-assistant / editor context and personal notes (not part of the project)
+.claude/
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+.cursor/
+.cursorrules
+.aider*
+.copilot/
+notes/
+scratch/
+*.local.md
+TODO.local*
+
+# build, coverage, logs
+build/
+dist/
+*.egg-info/
+.coverage
+htmlcov/
+.mypy_cache/
+*.log
+node_modules/
+
+# local test documents and generated samples
+samples/
+*.tmp
