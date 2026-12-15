@@ -35,7 +35,7 @@ async def lifespan(_app):
     yield
 
 
-app = FastAPI(title="Docflow", version="0.3.0", description="VLM document extraction with validation and human review",
+app = FastAPI(title="Docflow", version="0.4.0", description="VLM document extraction with validation and human review",
               lifespan=lifespan)
 STATIC = Path(__file__).parent / "static"
 OPEN_PATHS = {"/api/health"}

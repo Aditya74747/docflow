@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.4.0 (2026-12-16)
+
+### Added
+- **Overview strip** on the inbox: documents waiting for you, "do not pay" alerts, the amount falling due in the next 7 days, and the share processed automatically. Each one is clickable and filters the list or opens the right screen.
+- **"Seen on page" evidence:** focusing a field shows a magnified crop of exactly where that value sits on the document, or says plainly that the value was not found on the page.
+- **Guided tour** (seven steps, offered once to new users, and under "Take the tour") and a **keyboard shortcut sheet** (`?`, plus `g i`, `g r`, `g p`, `g d` to move between screens).
+- **Drop files anywhere** in the window; uploads from another screen open the inbox.
+- Live progress for documents being read, an "All done" state when nothing waits for review, a friendly page for missing documents, and green / red toasts for success and errors.
+
+### Fixed
+- "Load sample documents" left the inbox empty (the list refreshed before the samples existed and never again) and the button stayed disabled.
+- Clicking an attention item that has no field (hidden text, injection) threw a JavaScript error.
+- On phones the inbox was 1052px and the review screen 763px wide; every screen now fits a 390px display.
+- A missing document showed a raw error; picking the same file twice in a row did not upload it again.
+- Upload errors now name the files that could not be read.
+
+### Tested
+- An end-to-end browser run (Playwright with Edge) clicks through every screen and flow in English and German and on a phone-sized display, and fails on any JavaScript error, failed request or horizontal overflow: 19 of 19 steps pass with no problems.
+
 ## 0.3.0 (2026-12-12)
 
 ### Added

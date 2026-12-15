@@ -106,6 +106,32 @@ const DE = {
   "due after the planning window": "fällig nach dem Planungszeitraum", "not enough cash in the planning window": "nicht genug Liquidität im Planungszeitraum",
   "overdue: pay now": "überfällig: jetzt zahlen", "{n} day(s) after due date": "{n} Tag(e) nach Fälligkeit",
   "no currency or positive total": "keine Währung oder kein positiver Betrag", "no due date: confirm the payment terms first": "kein Fälligkeitsdatum: zuerst Zahlungsbedingungen klären",
+  "Take the tour": "Kurze Einführung", "Generating…": "Wird erzeugt…", "Drop to upload": "Loslassen zum Hochladen", "{n} could not be read": "{n} nicht lesbar",
+  "Nothing matches this filter.": "Nichts entspricht diesem Filter.", "No documents yet.": "Noch keine Dokumente.",
+  "Drop a file anywhere on this page, or load the samples to see Docflow at work.": "Datei irgendwo auf diese Seite ziehen oder Beispiele laden, um Docflow in Aktion zu sehen.",
+  "Sample documents are ready": "Beispieldokumente sind bereit", "Waiting for you": "Wartet auf Sie", "Start reviewing →": "Jetzt prüfen →", "Nothing to review": "Nichts zu prüfen",
+  "Do not pay": "Nicht zahlen", "possible fraud or manipulation": "möglicher Betrug oder Manipulation", "no fraud signals": "keine Betrugshinweise",
+  "Due in the next 7 days": "Fällig in 7 Tagen", "+ {n} other currencies": "+ {n} weitere Währungen", "{n} invoice(s)": "{n} Rechnung(en)",
+  "Processed automatically": "Automatisch verarbeitet", "{a} of {n} documents": "{a} von {n} Dokumenten", "All done": "Alles erledigt", "Plan payments": "Zahlungen planen",
+  "Document not found": "Dokument nicht gefunden", "It may have been deleted, or the link is wrong.": "Es wurde evtl. gelöscht, oder der Link ist falsch.",
+  "Seen on page {p}": "Gelesen auf Seite {p}", "Not found on the page: check this value against the document.": "Nicht auf der Seite gefunden: Wert mit dem Dokument vergleichen.",
+  "Your day at a glance": "Ihr Tag auf einen Blick",
+  "What is waiting for you, what must not be paid, what falls due this week, and how much went through on its own. Click any of them.":
+    "Was auf Sie wartet, was nicht gezahlt werden darf, was diese Woche fällig wird und wie viel von selbst durchlief. Alles ist anklickbar.",
+  "Drop documents in": "Dokumente hineinziehen",
+  "PDFs, scans, phone photos or e-invoices (XRechnung, ZUGFeRD). You can drop files anywhere on the page.": "PDFs, Scans, Handyfotos oder E-Rechnungen (XRechnung, ZUGFeRD). Dateien können überall auf der Seite abgelegt werden.",
+  "Everything in one list": "Alles in einer Liste", "Each document with its status and, if it needs you, the one thing to look at.": "Jedes Dokument mit Status und, falls nötig, dem einen Punkt, den Sie prüfen sollten.",
+  "Plain-language reasons with the next step. Red means: do not pay until it is resolved.": "Verständliche Gründe mit dem nächsten Schritt. Rot heißt: nicht zahlen, bis es geklärt ist.",
+  "Check a value at a glance": "Werte auf einen Blick prüfen",
+  "Click a field: it lights up on the page, and a magnified crop shows exactly what was read.": "Feld anklicken: Es leuchtet auf der Seite auf, und ein vergrößerter Ausschnitt zeigt genau, was gelesen wurde.",
+  "Decide": "Entscheiden", "Approve with Ctrl+Enter, or reject. Every decision and correction lands in the audit log.": "Mit Strg+Enter freigeben oder ablehnen. Jede Entscheidung und Korrektur landet im Protokoll.",
+  "Pay on time": "Pünktlich zahlen",
+  "Approved invoices planned against your cash: who gets paid when, and how much you would need to pay everyone on time.": "Freigegebene Rechnungen, geplant gegen Ihre Liquidität: wer wann bezahlt wird und wie viel nötig wäre, um alle pünktlich zu zahlen.",
+  "Skip": "Überspringen", "Back": "Zurück", "Done": "Fertig", "You are all set.": "Sie sind startklar.",
+  "New here? A one-minute tour shows how Docflow works.": "Neu hier? Eine einminütige Einführung zeigt, wie Docflow funktioniert.", "Not now": "Später",
+  "Keyboard shortcuts": "Tastenkürzel", "Show or hide this help": "Diese Hilfe ein- oder ausblenden", "Go to inbox": "Zum Eingang",
+  "Go to the next document to review": "Zum nächsten zu prüfenden Dokument", "Go to payments": "Zu den Zahlungen", "Approve (in review)": "Freigeben (beim Prüfen)",
+  "Next uncertain field (in review)": "Nächstes unsicheres Feld (beim Prüfen)", "Close": "Schließen",
   "Swiss QR-bill": "Schweizer QR-Rechnung", "EPC GiroCode": "EPC-GiroCode", "Unknown": "Unbekannt",
 };
 const t = (s, p = {}) => (LANG === "de" && DE[s] ? DE[s] : s.replace(/_ev$/, "")).replace(/\{(\w+)\}/g, (_, k) => p[k] ?? "");
@@ -157,12 +183,12 @@ async function api(path, opts = {}, retried = false) {
     const key = prompt(t("This Docflow instance needs an API key:"));
     if (key) { document.cookie = `docflow_key=${encodeURIComponent(key)}; path=/; SameSite=Strict`; return api(path, opts, true); }
   }
-  if (!r.ok) throw new Error((await r.text()).slice(0, 300));
+  if (!r.ok) { const e = new Error((await r.text()).slice(0, 300)); e.status = r.status; throw e; }
   const ct = r.headers.get("content-type") || "";
   return ct.includes("json") ? r.json() : r.text();
 }
-function toast(msg, ms = 2600) {
-  const el = $("#toast"); el.textContent = msg; el.hidden = false;
+function toast(msg, ms = 2600, kind = "") {
+  const el = $("#toast"); el.textContent = msg; el.hidden = false; el.className = "toast " + kind;
   clearTimeout(toast._t); toast._t = setTimeout(() => (el.hidden = true), ms);
 }
 
@@ -182,8 +208,9 @@ function stopPoll() { clearTimeout(pollTimer); pollTimer = null; }
 function renderChrome() {
   document.documentElement.lang = LANG;
   $$("[data-i18n]").forEach((el) => (el.textContent = t(el.dataset.i18n)));
-  $("#top-meta").innerHTML = `<div class="lang" role="group" aria-label="${t("Language")}">` +
+  $("#top-meta").innerHTML = `<button id="helpbtn" class="icon ghost" title="${t("Keyboard shortcuts")} (?)" aria-label="${t("Keyboard shortcuts")}">?</button><div class="lang" role="group" aria-label="${t("Language")}">` +
     ["de", "en"].map((l) => `<button data-lang="${l}" class="${l === LANG ? "on" : ""}" aria-pressed="${l === LANG}">${l.toUpperCase()}</button>`).join("") + "</div>";
+  $("#helpbtn").onclick = () => showShortcuts();
   $$("[data-lang]").forEach((b) => (b.onclick = () => { LANG = b.dataset.lang; localStorageSet("lang", LANG); renderChrome(); route(); }));
 }
 async function refreshCounts() {
@@ -206,52 +233,109 @@ async function route() {
 window.addEventListener("hashchange", route);
 
 // ------------------------------------------------------------------ inbox
-let inboxFilter = "";
+let inboxFilter = "", stopOnly = false, seeding = null;
 async function viewInbox() {
   app.innerHTML = h`
     <div class="pagehead"><div><h1>${t("Inbox")}</h1>
       <p class="sub">${t("Upload invoices, receipts, purchase orders or delivery notes: PDF, scans, phone photos or e-invoices (XRechnung, ZUGFeRD).")}</p></div>
-      <button id="seed">${t("Load sample documents")}</button></div>
+      <div class="row" style="gap:8px"><button id="tourbtn" class="ghost">${t("Take the tour")}</button><button id="seed">${t("Load sample documents")}</button></div></div>
+    <div class="kpis" id="kpis"></div>
     <label class="drop" id="drop"><input type="file" id="file" multiple accept=".pdf,.xml,.png,.jpg,.jpeg,.tif,.tiff,.webp,.heic" hidden>
+      <span class="drop-ico" aria-hidden="true">⇪</span>
       <strong>${t("Drop files here or click to upload")}</strong><span class="muted">${t("Each file is read, checked and either approved or put in front of you.")}</span></label>
     <div class="card listcard">
       <div class="row toolbar"><div class="chips" id="chips"></div><div class="spacer"></div>
         <input id="q" type="search" placeholder="${t("Search")}" aria-label="${t("Search")}"></div>
-      <div id="list"></div></div>`;
+      <div id="list" class="tablewrap"></div></div>`;
   const filters = [["", "All"], ["needs_review", "Needs review"], ["auto_approved", "Auto-approved"], ["approved", "Approved"], ["queued,processing", "In progress"], ["failed", "Failed"], ["rejected", "Rejected"]];
-  $("#chips").innerHTML = filters.map(([v, l]) => `<button class="chip ${v === inboxFilter ? "on" : ""}" data-v="${v}">${t(l)}</button>`).join("");
-  $("#chips").onclick = (e) => { const c = e.target.closest(".chip"); if (!c) return; inboxFilter = c.dataset.v; viewInbox(); };
-  const drop = $("#drop"), file = $("#file");
-  ["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("over"); }));
-  ["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
-  drop.addEventListener("drop", (e) => upload(e.dataTransfer.files));
-  file.onchange = () => upload(file.files);
-  $("#seed").onclick = async () => { $("#seed").disabled = true; await api("/api/demo/seed?n=8", { method: "POST" }); toast(t("Generating {n} sample invoices…", { n: 8 })); setTimeout(loadList, 1500); };
+  const renderChips = () => ($("#chips").innerHTML = filters.map(([v, l]) => `<button class="chip ${v === inboxFilter && !stopOnly ? "on" : ""}" data-v="${v}">${t(l)}</button>`).join("") +
+    (stopOnly ? `<button class="chip on stop" data-v="stop">${t("Do not pay")} ✕</button>` : ""));
+  renderChips();
+  $("#chips").onclick = (e) => { const c = e.target.closest(".chip"); if (!c) return; stopOnly = false; inboxFilter = c.dataset.v === "stop" ? "" : c.dataset.v; renderChips(); loadList(); };
+  const file = $("#file");
+  file.onchange = () => { upload(file.files); file.value = ""; };  // reset, so picking the same file again still uploads
+  $("#tourbtn").onclick = () => startTour();
+  const seedBtn = $("#seed");
+  const seedBusy = () => { seedBtn.disabled = true; seedBtn.innerHTML = `<span class="spinner"></span> ${t("Generating…")}`; };
+  if (seeding) seedBusy();
+  seedBtn.onclick = async () => {
+    seedBusy();
+    const before = (await api("/api/documents?limit=1")).total;
+    await api("/api/demo/seed?n=8", { method: "POST" });
+    seeding = { before, n: 8, until: Date.now() + 120000 };
+    toast(t("Generating {n} sample invoices…", { n: 8 }));
+    loadList();
+  };
   let qt; $("#q").oninput = () => { clearTimeout(qt); qt = setTimeout(loadList, 250); };
   await loadList();
+  maybeOfferTour();
 }
 async function upload(files) {
+  files = [...files];
   if (!files.length) return;
-  const fd = new FormData(); [...files].forEach((f) => fd.append("files", f));
-  toast(t("Uploading {n} file(s)…", { n: files.length }));
-  const res = await api("/api/documents", { method: "POST", body: fd });
+  const fd = new FormData(); files.forEach((f) => fd.append("files", f));
+  toast(t("Uploading {n} file(s)…", { n: files.length }), 20000);
+  let res;
+  try { res = await api("/api/documents", { method: "POST", body: fd }); } catch (e) { toast(t("Error") + ": " + e.message, 6000, "err"); return; }
   const bad = res.filter((r) => r.status === "error"), dup = res.filter((r) => r.status === "duplicate");
-  toast([t("{n} queued", { n: res.length - bad.length - dup.length }), dup.length ? t("{n} duplicate(s) skipped", { n: dup.length }) : "",
-    bad.length ? t("{n} failed", { n: bad.length }) + ": " + bad[0].error : ""].filter(Boolean).join(" · "), 4500);
-  loadList();
+  const ok = res.length - bad.length - dup.length;
+  toast([ok ? t("{n} queued", { n: ok }) : "", dup.length ? t("{n} duplicate(s) skipped", { n: dup.length }) : "",
+    bad.length ? t("{n} could not be read", { n: bad.length }) + ` (${bad.map((b) => b.filename).join(", ")})` : ""].filter(Boolean).join(" · "),
+    bad.length ? 7000 : 4500, bad.length ? "err" : "ok");
+  if (!$("#list")) location.hash = "#/inbox"; else loadList();
+}
+// drag files anywhere onto the window
+function initGlobalDrop() {
+  const ov = document.createElement("div"); ov.id = "dropall"; ov.hidden = true;
+  document.body.appendChild(ov);
+  let depth = 0;
+  const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
+  window.addEventListener("dragenter", (e) => { if (!hasFiles(e)) return; e.preventDefault(); depth++; ov.textContent = t("Drop to upload"); ov.hidden = false; });
+  window.addEventListener("dragover", (e) => { if (hasFiles(e)) e.preventDefault(); });
+  window.addEventListener("dragleave", () => { if (--depth <= 0) { depth = 0; ov.hidden = true; } });
+  window.addEventListener("drop", (e) => { if (!hasFiles(e)) return; e.preventDefault(); depth = 0; ov.hidden = true; upload(e.dataTransfer.files); });
 }
 function whyCell(d) {
   if (d.status === "auto_approved" || d.status === "approved") return `<span class="muted">${t("All checks passed")}</span>`;
+  if (d.status === "queued" || d.status === "processing") return `<span class="progress" aria-label="${t("Processing")}"><i></i></span>`;
   if (!d.why) return "";
   return `<span class="why ${d.why.severity}"><i></i>${esc(L(d.why.title))}</span>${d.why.more ? ` <span class="muted">${t("+{n} more", { n: d.why.more })}</span>` : ""}`;
+}
+function renderKpis(all) {
+  const el = $("#kpis"); if (!el) return;
+  const waiting = all.filter((d) => d.status === "needs_review");
+  const stops = waiting.filter((d) => d.why?.severity === "stop");
+  const done = all.filter((d) => !["queued", "processing", "failed"].includes(d.status));
+  const auto = done.filter((d) => d.status === "auto_approved");
+  const horizon = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
+  const due = all.filter((d) => ["approved", "auto_approved"].includes(d.status) && !d.paid_at && d.due_date && d.due_date <= horizon && d.total > 0);
+  const sums = {}; due.forEach((d) => (sums[d.currency || "EUR"] = (sums[d.currency || "EUR"] || 0) + d.total));
+  const cur = Object.keys(sums).sort((a, b) => sums[b] - sums[a]);
+  const kpi = (cls, go, v, k, d) => `<button class="kpi ${cls}" data-go="${go}"><span class="v">${v}</span><span class="k">${k}</span><span class="d">${d}</span></button>`;
+  el.innerHTML = kpi(waiting.length ? "warn" : "good", "review", num(waiting.length), t("Waiting for you"), waiting.length ? t("Start reviewing →") : t("Nothing to review"))
+    + kpi(stops.length ? "crit" : "", "stop", num(stops.length), t("Do not pay"), stops.length ? t("possible fraud or manipulation") : t("no fraud signals"))
+    + kpi("", "payments", cur.length ? money(sums[cur[0]], cur[0]) : "—", t("Due in the next 7 days"), cur.length > 1 ? t("+ {n} other currencies", { n: cur.length - 1 }) : t("{n} invoice(s)", { n: due.length }))
+    + kpi("", "auto", done.length ? pct(auto.length / done.length, 0) : "—", t("Processed automatically"), t("{a} of {n} documents", { a: auto.length, n: done.length }));
+  $$("[data-go]", el).forEach((b) => (b.onclick = () => {
+    const g = b.dataset.go;
+    if (g === "review") location.hash = "#/review";
+    else if (g === "payments") location.hash = "#/payments";
+    else { stopOnly = g === "stop"; inboxFilter = g === "auto" ? "auto_approved" : g === "stop" ? "needs_review" : ""; viewInbox(); }
+  }));
 }
 async function loadList() {
   if (!$("#list")) return;
   const q = $("#q")?.value || "";
-  const r = await api(`/api/documents?limit=200${inboxFilter ? "&status=" + inboxFilter : ""}${q ? "&q=" + encodeURIComponent(q) : ""}`);
-  $("#list").innerHTML = !r.items.length ? `<div class="empty">${t("No documents yet. Upload a file or load the samples.")}</div>` : h`
+  const [r, all] = await Promise.all([
+    api(`/api/documents?limit=200${inboxFilter ? "&status=" + inboxFilter : ""}${q ? "&q=" + encodeURIComponent(q) : ""}`),
+    api("/api/documents?limit=200")]);
+  if (!$("#list")) return;  // navigated away meanwhile
+  renderKpis(all.items);
+  const items = stopOnly ? r.items.filter((d) => d.why?.severity === "stop") : r.items;
+  $("#list").innerHTML = !items.length ? (q || inboxFilter || stopOnly ? `<div class="empty">${t("Nothing matches this filter.")}</div>`
+    : `<div class="empty"><div class="empty-ico" aria-hidden="true">✉</div><b>${t("No documents yet.")}</b><br>${t("Drop a file anywhere on this page, or load the samples to see Docflow at work.")}</div>`) : h`
     <table class="inbox"><thead><tr><th>${t("Document")}</th><th>${t("Status")}</th><th>${t("Vendor")}</th><th class="num">${t("Amount")}</th><th>${t("Note")}</th><th>${t("Received")}</th></tr></thead>
-    <tbody>${r.items.map((d) => h`<tr class="click" data-id="${d.id}" tabindex="0">
+    <tbody>${items.map((d) => h`<tr class="click ${d.status === "processing" || d.status === "queued" ? "busy" : ""}" data-id="${d.id}" tabindex="0">
       <td><div class="truncate doc">${esc(d.filename)}</div><div class="muted small">${esc(typeName(d.doc_type))}${d.number ? " · " + esc(d.number) : ""} ${eBadge(d.einvoice)}</div></td>
       <td>${badge(d.status, d.audit)}</td>
       <td class="truncate" style="max-width:220px">${esc(d.vendor || "")}</td>
@@ -260,7 +344,12 @@ async function loadList() {
       <td class="muted nowrap">${ago(d.created_at)}</td></tr>`).join("")}</tbody></table>`;
   $$("#list tr[data-id]").forEach((tr) => { tr.onclick = () => (location.hash = "#/review/" + tr.dataset.id);
     tr.onkeydown = (e) => { if (e.key === "Enter") tr.onclick(); }; });
-  if (r.items.some((d) => d.status === "queued" || d.status === "processing")) { stopPoll(); pollTimer = setTimeout(() => { loadList(); refreshCounts(); }, 2000); }
+  const busy = all.items.some((d) => d.status === "queued" || d.status === "processing");
+  if (seeding && (all.total >= seeding.before + seeding.n && !busy || Date.now() > seeding.until)) {
+    seeding = null; const b = $("#seed"); if (b) { b.disabled = false; b.textContent = t("Load sample documents"); }
+    toast(t("Sample documents are ready"), 3000, "ok");
+  }
+  if (busy || seeding) { stopPoll(); pollTimer = setTimeout(() => { loadList(); refreshCounts(); }, 1500); }
 }
 
 // ------------------------------------------------------------------ review
@@ -269,10 +358,17 @@ async function viewReview(id) {
   if (!id) {
     const n = await api("/api/review/next");
     if (n.id) { location.replace("#/review/" + n.id); return; }
-    app.innerHTML = `<div class="card empty"><h2>${t("Review queue is empty")}</h2><p>${t("Every document either went straight through or has been reviewed.")}</p><a class="btn" href="#/inbox">${t("Back to inbox")}</a></div>`;
+    app.innerHTML = `<div class="card empty done"><div class="done-ico" aria-hidden="true">✓</div><h2>${t("All done")}</h2><p>${t("Every document either went straight through or has been reviewed.")}</p>
+      <div class="row" style="justify-content:center;gap:8px"><a class="btn" href="#/inbox">${t("Back to inbox")}</a><a class="btn" href="#/payments">${t("Plan payments")}</a></div></div>`;
     return;
   }
-  const [doc, sc] = await Promise.all([api("/api/documents/" + id), schemas()]);
+  let doc, sc;
+  try { [doc, sc] = await Promise.all([api("/api/documents/" + id), schemas()]); }
+  catch (e) {
+    if (e.status !== 404) throw e;
+    app.innerHTML = `<div class="card empty"><h2>${t("Document not found")}</h2><p>${t("It may have been deleted, or the link is wrong.")}</p><a class="btn" href="#/inbox">${t("Back to inbox")}</a></div>`;
+    return;
+  }
   if (doc.status === "queued" || doc.status === "processing") {
     app.innerHTML = `<div class="card empty"><span class="badge b-info spin">${t("Processing")}</span><p>${t("Document #{id} is being read…", { id: doc.id })}</p></div>`;
     pollTimer = setTimeout(() => viewReview(id), 1500); return;
@@ -357,8 +453,33 @@ function drawBoxes() {
   }).join("");
   $$("#overlay .box").forEach((r) => (r.onclick = () => { const inp = $(`input[data-path="${CSS.escape(r.dataset.path)}"]`, $("#pbody")); if (inp) inp.focus(); }));
 }
+// "Seen on page": a magnified crop of where the focused value sits on the document
+function showEvidence(path) {
+  $("#evidence")?.remove();
+  const b = (R.doc.field_boxes || {})[path], row = path && $(`input[data-path="${CSS.escape(path)}"]`, $("#pbody"))?.closest(".field");
+  const size = (R.doc.page_sizes || [])[b?.page];
+  if (row && !b && (R.doc.field_boxes && Object.keys(R.doc.field_boxes).length) && getPath(R.form, path) != null && getPath(R.form, path) !== "") {
+    const ev = document.createElement("div"); ev.id = "evidence"; ev.className = "evidence missing";
+    ev.textContent = t("Not found on the page: check this value against the document.");
+    row.insertAdjacentElement("afterend", ev); return;
+  }
+  if (!b || !row || !size) return;
+  const [x0, y0, x1, y1] = b.bbox;
+  // show the value with some context, at most at the page image's own resolution (never blown up)
+  const indent = innerWidth > 760 ? 156 : 0;  // lines up with the inputs (see .evidence in styles.css)
+  const maxW = Math.min(row.clientWidth - indent - 8, 460), bgW = Math.min(size[0] * 1.1, maxW / Math.max(0.12, x1 - x0 + 0.06));
+  const bgH = bgW * size[1] / size[0], W = Math.min(maxW, bgW), H = Math.min(80, Math.max(34, (y1 - y0) * bgH + 22));
+  const cxm = ((x0 + x1) / 2) * bgW, cym = ((y0 + y1) / 2) * bgH;
+  const cx0 = Math.max(0, Math.min(bgW - W, cxm - W / 2)) / bgW, cy0 = Math.max(0, Math.min(bgH - H, cym - H / 2)) / bgH;
+  const ev = document.createElement("div"); ev.id = "evidence"; ev.className = "evidence";
+  ev.innerHTML = `<div class="ev-img" style="width:${W}px;height:${H}px;background-image:url('/api/documents/${R.doc.id}/pages/${b.page}');background-size:${bgW}px ${bgH}px;background-position:${-cx0 * bgW}px ${-cy0 * bgH}px">
+    <i style="left:${(x0 - cx0) * bgW - 3}px;top:${(y0 - cy0) * bgH - 3}px;width:${(x1 - x0) * bgW + 6}px;height:${(y1 - y0) * bgH + 6}px"></i></div>
+    <span class="ev-cap">${t("Seen on page {p}", { p: b.page + 1 })}</span>`;
+  row.insertAdjacentElement("afterend", ev);
+}
 function setActive(path) {
   R.active = path;
+  showEvidence(path);
   $$(".field, .lines tr").forEach((el) => el.classList.remove("active"));
   const inp = path && $(`input[data-path="${CSS.escape(path)}"]`, $("#pbody"));
   inp?.closest(".field, tr")?.classList.add("active");
@@ -446,7 +567,7 @@ function renderForm() {
     ${R.doc.events?.length ? `<div class="section-title">${t("History")}</div><ol class="timeline">${R.doc.events.map(eventItem).join("")}</ol>` : ""}</details>`;
   $("#pbody").innerHTML = html;
   renderChecks();
-  $$("#pbody .attention li[data-fields]").forEach((li) => { const go = () => { const f = li.dataset.fields.split(",")[0]; const inp = f && $(`input[data-path="${CSS.escape(f)}"]`, $("#pbody")); inp?.focus(); };
+  $$("#pbody .attention li[data-fields]").forEach((li) => { const go = () => { const f = li.dataset.fields.split(",")[0]; const inp = f ? $(`input[data-path="${CSS.escape(f)}"]`, $("#pbody")) : null; inp?.focus(); };
     li.onclick = (e) => { if (!e.target.closest("details")) go(); }; li.onkeydown = (e) => { if (e.key === "Enter") go(); }; });
   $$("#pbody [data-path]").forEach((inp) => {
     inp.onfocus = () => setActive(inp.dataset.path);
@@ -794,5 +915,84 @@ uv run python eval/run_eval.py --dataset jsonl:data/train_2026_11/val.jsonl --sy
   $("#rev").onchange = (e) => localStorageSet("reviewer", e.target.value);
 }
 
+
+// ------------------------------------------------------------------ guided tour and shortcuts
+const TOUR = [
+  { hash: "#/inbox", sel: "#kpis", title: "Your day at a glance", text: "What is waiting for you, what must not be paid, what falls due this week, and how much went through on its own. Click any of them." },
+  { hash: "#/inbox", sel: "#drop", title: "Drop documents in", text: "PDFs, scans, phone photos or e-invoices (XRechnung, ZUGFeRD). You can drop files anywhere on the page." },
+  { hash: "#/inbox", sel: "#list", title: "Everything in one list", text: "Each document with its status and, if it needs you, the one thing to look at." },
+  { hash: "review", sel: ".attention, #pbody", title: "What needs your attention", text: "Plain-language reasons with the next step. Red means: do not pay until it is resolved." },
+  { hash: "review", sel: "#pbody .field", title: "Check a value at a glance", text: "Click a field: it lights up on the page, and a magnified crop shows exactly what was read." },
+  { hash: "review", sel: ".panel-foot", title: "Decide", text: "Approve with Ctrl+Enter, or reject. Every decision and correction lands in the audit log." },
+  { hash: "#/payments", sel: "#pcur", title: "Pay on time", text: "Approved invoices planned against your cash: who gets paid when, and how much you would need to pay everyone on time." },
+];
+let tourAt = -1;
+async function startTour(i = 0) {
+  tourAt = i; localStorageSet("toured", "1");
+  const st = TOUR[i];
+  let hash = st.hash;
+  if (hash === "review") { const n = await api("/api/review/next").catch(() => ({})); hash = n.id ? "#/review/" + n.id : null; }
+  if (!hash) {  // nothing to review: skip the review steps
+    const nx = TOUR.findIndex((x, k) => k > i && x.hash !== "review");
+    return nx < 0 ? endTour() : startTour(nx);
+  }
+  if (!location.hash.startsWith(hash)) location.hash = hash;
+  for (let k = 0; k < 30 && !st.sel.split(",").some((x) => $(x.trim())); k++) await new Promise((r) => setTimeout(r, 100));
+  if (tourAt === i) showTourStep();
+}
+function endTour() { tourAt = -1; $("#tour")?.remove(); }
+function showTourStep() {
+  $("#tour")?.remove();
+  const st = TOUR[tourAt]; if (!st) return endTour();
+  const target = st.sel.split(",").map((x) => $(x.trim())).find(Boolean);
+  const wrap = document.createElement("div"); wrap.id = "tour";
+  const r = target ? target.getBoundingClientRect() : { left: innerWidth / 2 - 150, top: innerHeight / 3, width: 300, height: 10 };
+  const spot = `<div class="tour-spot" style="left:${r.left - 6}px;top:${r.top - 6}px;width:${r.width + 12}px;height:${Math.min(r.height, innerHeight - r.top - 20) + 12}px"></div>`;
+  const below = r.top + Math.min(r.height, 300) + 220 < innerHeight;
+  const left = Math.max(12, Math.min(r.left, innerWidth - 372));
+  const top = below ? Math.min(r.top + Math.min(r.height, 300) + 16, innerHeight - 210) : Math.max(12, r.top - 200);
+  wrap.innerHTML = spot + `<div class="tour-card" role="dialog" aria-label="${esc(t(st.title))}" style="left:${left}px;top:${top}px">
+    <div class="tour-n">${tourAt + 1} / ${TOUR.length}</div><h3>${esc(t(st.title))}</h3><p>${esc(t(st.text))}</p>
+    <div class="row" style="gap:8px"><button data-t="end" class="ghost">${t("Skip")}</button><div class="spacer"></div>
+      ${tourAt ? `<button data-t="back">${t("Back")}</button>` : ""}<button data-t="next" class="primary">${tourAt === TOUR.length - 1 ? t("Done") : t("Next")}</button></div></div>`;
+  document.body.appendChild(wrap);
+  $("[data-t=next]", wrap).focus();
+  wrap.onclick = (e) => { const b = e.target.closest("[data-t]"); if (!b) return;
+    if (b.dataset.t === "end") endTour(); else if (b.dataset.t === "back") startTour(tourAt - 1);
+    else if (tourAt === TOUR.length - 1) { endTour(); toast(t("You are all set."), 2500, "ok"); } else startTour(tourAt + 1); };
+}
+function maybeOfferTour() {
+  if (localStorageGet("toured") || $("#tourhint")) return;
+  const el = document.createElement("div"); el.id = "tourhint"; el.className = "tourhint";
+  el.innerHTML = `<span>${t("New here? A one-minute tour shows how Docflow works.")}</span><button class="primary" data-a="go">${t("Take the tour")}</button><button class="ghost" data-a="no">${t("Not now")}</button>`;
+  el.onclick = (e) => { const a = e.target.closest("[data-a]")?.dataset.a; if (!a) return; el.remove(); localStorageSet("toured", "1"); if (a === "go") startTour(); };
+  $(".pagehead")?.insertAdjacentElement("afterend", el);
+}
+function showShortcuts() {
+  if ($("#sheet")) return $("#sheet").remove();
+  const el = document.createElement("div"); el.id = "sheet"; el.className = "modal";
+  const rows = [["?", t("Show or hide this help")], ["g i", t("Go to inbox")], ["g r", t("Go to the next document to review")], ["g p", t("Go to payments")],
+    ["Ctrl ↵", t("Approve (in review)")], ["Alt N", t("Next uncertain field (in review)")], ["Esc", t("Close")]];
+  el.innerHTML = `<div class="modal-card" role="dialog" aria-label="${t("Keyboard shortcuts")}"><h3>${t("Keyboard shortcuts")}</h3>
+    <table>${rows.map(([k, d]) => `<tr><td class="nowrap">${k.split(" ").map((x) => `<kbd>${x}</kbd>`).join(" ")}</td><td>${d}</td></tr>`).join("")}</table>
+    <div class="row" style="margin-top:14px;gap:8px"><button class="ghost" data-a="tour">${t("Take the tour")}</button><div class="spacer"></div><button class="primary" data-a="close">${t("Close")}</button></div></div>`;
+  el.onclick = (e) => { const a = e.target.closest("[data-a]")?.dataset.a; if (e.target === el || a === "close") el.remove(); if (a === "tour") { el.remove(); startTour(); } };
+  document.body.appendChild(el);
+}
+let gPending = 0;
+window.addEventListener("keydown", (e) => {
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
+  if (e.key === "Escape") { $("#sheet")?.remove(); endTour(); return; }
+  if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === "?") { e.preventDefault(); showShortcuts(); return; }
+  if (e.key === "g") { gPending = Date.now(); return; }
+  if (Date.now() - gPending < 1200) {
+    const to = { i: "#/inbox", r: "#/review", p: "#/payments", d: "#/dashboard" }[e.key];
+    if (to) { e.preventDefault(); location.hash = to; } gPending = 0;
+  }
+});
+window.addEventListener("resize", () => { if (tourAt >= 0) showTourStep(); });
+
 renderChrome();
+initGlobalDrop();
 route();

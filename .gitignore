@@ -24,10 +24,7 @@ dump.rdb
 .DS_Store
 Thumbs.db
 
-# AI-assistant / editor context and personal notes (not part of the project)
-.claude/
-CLAUDE.md
-CLAUDE.local.md
+# editor context and personal notes (not part of the project)
 AGENTS.md
 .cursor/
 .cursorrules

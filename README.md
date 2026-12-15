@@ -11,6 +11,11 @@ Docflow turns invoices, receipts, purchase orders and delivery notes (PDFs, scan
 
 ![Review screen: the page with every value boxed, and what needs attention in plain language](docs/3_review_total_highlight.png)
 
+### New in 0.4
+
+- **Built for a quick start and a fast check.** An overview of your day on the inbox, a magnified "seen on page" crop next to every value you check, a guided tour for new users, keyboard shortcuts (`?`), and files dropped anywhere on the page. [More](#6-review-ui)
+- **Bug fixes from an end-to-end browser test** of every screen in both languages and on phones. See the [CHANGELOG](CHANGELOG.md).
+
 ### New in 0.3
 
 - **E-invoices: XRechnung and ZUGFeRD / Factur-X.** Read straight from the XML: exact data, no model, no cost. A ZUGFeRD PDF whose picture disagrees with its XML goes to review. Approved invoices export as XRechnung. [More](#11-e-invoices-xrechnung-zugferd--factur-x)
@@ -201,11 +206,13 @@ A random **QA audit** sample (default 3%) of auto-approved documents also goes t
 
 ### 6. Review UI
 - **What needs your attention** comes first: one line per problem in plain language with the next step (for example "Bank account differs from the vendor's known account: confirm the change by phone, using a number from your records"). Fraud signals are red and headed **Do not pay yet**. The technical check message is one click away.
+- **Seen on page:** focusing a field shows a magnified crop of exactly where the value was read, or a plain note that it was not found on the page. Checking a value no longer means hunting for it on the document.
 - The page image has every extracted field boxed. Low-confidence fields are red; the active field is amber.
 - Click a box to jump to its field, or focus a field to scroll the page to it.
 - Failing checks are listed first. Passed checks collapse into a single line.
 - **Validation re-runs live as you type**: fix a line amount and watch `lines_sum` turn green.
 - Keyboard: <kbd>Alt N</kbd> jumps to the next uncertain field, <kbd>Ctrl ↵</kbd> approves. Approving with a failing check needs a second confirmation.
+- The inbox opens with an **overview** (waiting for you, do not pay, due in 7 days, processed automatically); each tile is a shortcut. New users are offered a one-minute **guided tour**; `?` shows all keyboard shortcuts.
 - Review time is recorded per document, which feeds the "median review time" and "hours saved" metrics.
 
 ### 7. ERP hand-off
